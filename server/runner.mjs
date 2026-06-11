@@ -107,6 +107,17 @@ function route(msg, ctx) {
         emit({ type: "log", channel: "thinking", nodeId: ctx.top(), text: block.thinking });
       }
     }
+    if (msg.message?.usage) {
+      const us = msg.message.usage;
+      emit({
+        type: "usage",
+        nodeId: ctx.top(),
+        input: us.input_tokens || 0,
+        output: us.output_tokens || 0,
+        cacheRead: us.cache_read_input_tokens || 0,
+        cacheCreation: us.cache_creation_input_tokens || 0,
+      });
+    }
     return;
   }
 
@@ -134,6 +145,13 @@ function route(msg, ctx) {
   }
 
   if (msg.type === "result") {
+    const us = msg.usage || {};
+    emit({
+      type: "usage:total",
+      input: us.input_tokens || 0,
+      output: us.output_tokens || 0,
+      costUsd: typeof msg.total_cost_usd === "number" ? Number(msg.total_cost_usd.toFixed(4)) : undefined,
+    });
     emit({ type: "log", channel: "system", nodeId: "orchestrator", text: "Run result received." });
   }
 }

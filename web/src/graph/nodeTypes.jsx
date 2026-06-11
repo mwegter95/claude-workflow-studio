@@ -1,4 +1,5 @@
 import { Handle, Position } from "@xyflow/react";
+import { fmtTokens } from "../util";
 
 function cls(data, selected) {
   return ["node", data.kind, data.runState, selected ? "selected" : ""].filter(Boolean).join(" ");
@@ -32,7 +33,10 @@ export function AgentNode({ data, selected }) {
     <Shell data={data} selected={selected}>
       <div className="node-head">
         <span className="node-title">{data.label}</span>
-        <span className="node-status-dot" />
+        <span className="node-head-right">
+          {data.tokens ? <span className="node-tokens">{fmtTokens(data.tokens)} tok</span> : null}
+          <span className="node-status-dot" />
+        </span>
       </div>
       <div className="node-head" style={{ marginBottom: 8 }}>
         <span className="node-kind">{data.kind}</span>
@@ -48,7 +52,10 @@ export function OrchestratorNode({ data, selected }) {
     <Shell data={data} selected={selected}>
       <div className="node-head">
         <span className="node-title">{data.label}</span>
-        <span className="node-status-dot" />
+        <span className="node-head-right">
+          {data.tokens ? <span className="node-tokens">{fmtTokens(data.tokens)} tok</span> : null}
+          <span className="node-status-dot" />
+        </span>
       </div>
       <div className="node-kind" style={{ marginBottom: 8 }}>dispatch · reflect · deploy</div>
       <ToolList tools={data.tools} />
@@ -61,7 +68,10 @@ export function ReflectionNode({ data, selected }) {
     <Shell data={data} selected={selected}>
       <div className="node-head">
         <span className="node-title">{data.label}</span>
-        <span className="node-status-dot" />
+        <span className="node-head-right">
+          {data.tokens ? <span className="node-tokens">{fmtTokens(data.tokens)} tok</span> : null}
+          <span className="node-status-dot" />
+        </span>
       </div>
       <div className="node-kind" style={{ marginBottom: 6 }}>reflection point</div>
       <div className="tool-chip" style={{ display: "block", whiteSpace: "normal" }}>
@@ -76,7 +86,10 @@ export function CommNode({ data, selected }) {
     <Shell data={data} selected={selected}>
       <div className="node-head">
         <span className="node-title">{data.label}</span>
-        <span className="node-status-dot" />
+        <span className="node-head-right">
+          {data.tokens ? <span className="node-tokens">{fmtTokens(data.tokens)} tok</span> : null}
+          <span className="node-status-dot" />
+        </span>
       </div>
       <div className="node-kind" style={{ marginBottom: 6 }}>
         {data.from} ↔ {data.to}

@@ -1,5 +1,6 @@
 import { useStore } from "../state/store";
 import { startRun, stopRun } from "../ws";
+import { fmtTokens, fmtCost } from "../util";
 
 export default function Toolbar() {
   const mode = useStore((s) => s.mode);
@@ -9,6 +10,7 @@ export default function Toolbar() {
   const addReflection = useStore((s) => s.addReflection);
   const addComm = useStore((s) => s.addComm);
   const toOverlay = useStore((s) => s.toOverlay);
+  const usage = useStore((s) => s.usageTotal);
   const running = runState === "running";
 
   const save = async () => {
@@ -32,6 +34,9 @@ export default function Toolbar() {
       <button className="btn ghost" onClick={addReflection} disabled={running}>+ Reflection</button>
       <button className="btn ghost" onClick={addComm} disabled={running}>+ Channel</button>
       <button className="btn ghost" onClick={save} disabled={running}>Save</button>
+      <span className="usage-hud">
+        <b>{fmtTokens(usage.input + usage.output)}</b> tok · <b>{fmtCost(usage.costUsd)}</b>
+      </span>
       {running ? (
         <button className="btn danger" onClick={stopRun}>Stop</button>
       ) : (

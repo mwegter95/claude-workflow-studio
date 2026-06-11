@@ -39,8 +39,9 @@ export function wsSend(obj) {
 }
 
 export function startRun() {
-  const { prompt, toOverlay } = useStore.getState();
-  wsSend({ type: "run:start", prompt, overlay: toOverlay() });
+  const { prompt, posting, toOverlay } = useStore.getState();
+  const full = posting && posting.trim() ? `${prompt}\n\n${posting.trim()}` : prompt;
+  wsSend({ type: "run:start", prompt: full, overlay: toOverlay() });
 }
 
 export function stopRun() {

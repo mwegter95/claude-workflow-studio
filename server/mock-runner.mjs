@@ -70,6 +70,17 @@ const SCRIPT = [
   },
 ];
 
+// Synthetic per-node token usage so the meter is demonstrable in mock mode.
+const TOKENS = {
+  intake: { input: 4200, output: 900 },
+  planner: { input: 6100, output: 1400 },
+  researcher: { input: 9800, output: 2100 },
+  "demo-builder": { input: 18400, output: 6200 },
+  "media-capture": { input: 3100, output: 600 },
+  "proposal-writer": { input: 12600, output: 4800 },
+  evaluator: { input: 7400, output: 1500 },
+};
+
 export async function runMock({ emit, gate, signal }) {
   const runId = "mock-" + Date.now();
   emit({ type: "run:started", runId });
@@ -78,6 +89,8 @@ export async function runMock({ emit, gate, signal }) {
   await sleep(500);
 
   let prev = "orchestrator";
+  let totalIn = 0;
+  let totalOut = 0;
   for (const step of SCRIPT) {
     if (signal?.aborted) break;
     emit({ type: "edge:active", from: prev, to: step.node });
@@ -107,9 +120,19 @@ export async function runMock({ emit, gate, signal }) {
       await sleep(300);
     }
 
+    const u = TOKENS[step.node];
+    if (u) {
+      totalIn += u.input;
+      totalOut += u.output;
+      emit({ type: "usage", nodeId: step.node, input: u.input, output: u.output });
+    }
     emit({ type: "node:exit", nodeId: step.node, status: "ok" });
     prev = step.node;
   }
+
+  // Rough blended cost estimate (sonnet-ish) just for the mock meter.
+  const costUsd = Number(((totalIn * 3 + totalOut * 15) / 1e6).toFixed(4));
+  emit({ type: "usage:total", input: totalIn, output: totalOut, costUsd });
 
   emit({ type: "edge:active", from: prev, to: "orchestrator" });
   emit({ type: "node:exit", nodeId: "orchestrator", status: signal?.aborted ? "aborted" : "ok" });

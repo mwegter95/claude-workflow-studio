@@ -62,8 +62,12 @@ export const useStore = create((set, get) => ({
   approvals: [],
   selectedId: null,
   prompt: "/upwork-proposal",
+  posting: "",
+  usageByNode: {},
+  usageTotal: { input: 0, output: 0, costUsd: 0 },
 
   setPrompt: (prompt) => set({ prompt }),
+  setPosting: (posting) => set({ posting }),
   setMode: (mode) => set({ mode }),
 
   onNodesChange: (changes) => set({ nodes: applyNodeChanges(changes, get().nodes) }),
@@ -131,7 +135,9 @@ export const useStore = create((set, get) => ({
           runState: "running",
           logs: [],
           approvals: [],
-          nodes: s.nodes.map((n) => ({ ...n, data: { ...n.data, runState: "idle" } })),
+          usageByNode: {},
+          usageTotal: { input: 0, output: 0, costUsd: 0 },
+          nodes: s.nodes.map((n) => ({ ...n, data: { ...n.data, runState: "idle", tokens: 0 } })),
         });
         break;
       case "node:enter":
@@ -155,6 +161,29 @@ export const useStore = create((set, get) => ({
         break;
       case "tool:result":
         get()._pushLog({ channel: ev.isError ? "system" : "result", nodeId: ev.nodeId, text: ev.preview || "(result)" });
+        break;
+      case "usage": {
+        const cur = s.usageByNode[ev.nodeId] || { input: 0, output: 0 };
+        const next = { input: cur.input + (ev.input || 0), output: cur.output + (ev.output || 0) };
+        set({
+          usageByNode: { ...s.usageByNode, [ev.nodeId]: next },
+          usageTotal: {
+            input: s.usageTotal.input + (ev.input || 0),
+            output: s.usageTotal.output + (ev.output || 0),
+            costUsd: s.usageTotal.costUsd,
+          },
+        });
+        get().patchNode(ev.nodeId, { tokens: next.input + next.output });
+        break;
+      }
+      case "usage:total":
+        set({
+          usageTotal: {
+            input: ev.input ?? s.usageTotal.input,
+            output: ev.output ?? s.usageTotal.output,
+            costUsd: ev.costUsd ?? s.usageTotal.costUsd,
+          },
+        });
         break;
       case "approval:request":
         set({ approvals: [...s.approvals, ev] });
