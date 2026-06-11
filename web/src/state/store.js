@@ -65,6 +65,8 @@ export const useStore = create((set, get) => ({
   posting: "",
   usageByNode: {},
   usageTotal: { input: 0, output: 0, costUsd: 0 },
+  resumable: false,
+  sessionId: null,
 
   setPrompt: (prompt) => set({ prompt }),
   setPosting: (posting) => set({ posting }),
@@ -140,7 +142,10 @@ export const useStore = create((set, get) => ({
     const s = get();
     switch (ev.type) {
       case "hello":
-        set({ mode: ev.mode });
+        set({ mode: ev.mode, resumable: !!ev.resumable });
+        break;
+      case "run:meta":
+        set({ sessionId: ev.sessionId || s.sessionId, resumable: true });
         break;
       case "run:started":
         set({
@@ -189,13 +194,9 @@ export const useStore = create((set, get) => ({
         break;
       }
       case "usage:total":
-        set({
-          usageTotal: {
-            input: ev.input ?? s.usageTotal.input,
-            output: ev.output ?? s.usageTotal.output,
-            costUsd: ev.costUsd ?? s.usageTotal.costUsd,
-          },
-        });
+        // Keep the accumulated per-node sums so the chips and the toolbar total
+        // always agree; only adopt the SDK's authoritative cost figure.
+        set({ usageTotal: { ...s.usageTotal, costUsd: ev.costUsd ?? s.usageTotal.costUsd } });
         break;
       case "approval:request": {
         const activeNode = s.nodes.find((n) => n.data.runState === "running")?.id || "gate";
@@ -220,7 +221,7 @@ export const useStore = create((set, get) => ({
         });
         break;
       case "run:finished":
-        set({ runState: "finished" });
+        set({ runState: "finished", resumable: true });
         get()._pushLog({ channel: "system", nodeId: "orchestrator", text: `Run ${ev.status}.` });
         break;
       case "error":

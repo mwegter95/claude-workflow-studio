@@ -52,6 +52,13 @@ export function stopRun() {
   wsSend({ type: "run:stop" });
 }
 
+export function resumeRun() {
+  // Reuse the saved session; send the current overlay so any model/tool tweaks
+  // (e.g. switching to a cheaper model to finish) apply on resume.
+  const { toOverlay } = useStore.getState();
+  wsSend({ type: "run:resume", overlay: toOverlay() });
+}
+
 export function decideApproval(approvalId, decision, note) {
   wsSend({ type: "approval:decision", approvalId, decision, note });
 }

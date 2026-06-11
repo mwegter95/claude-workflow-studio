@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useStore } from "../state/store";
-import { startRun, stopRun } from "../ws";
+import { startRun, stopRun, resumeRun } from "../ws";
 import { fmtTokens, fmtCost } from "../util";
 
 export default function Toolbar() {
@@ -13,6 +13,7 @@ export default function Toolbar() {
   const addComm = useStore((s) => s.addComm);
   const toOverlay = useStore((s) => s.toOverlay);
   const usage = useStore((s) => s.usageTotal);
+  const resumable = useStore((s) => s.resumable);
   const nodes = useStore((s) => s.nodes);
   const mainModel = nodes.find((n) => n.data.kind === "orchestrator")?.data.model || "inherit";
   const running = runState === "running";
@@ -51,6 +52,11 @@ export default function Toolbar() {
       <span className="usage-hud">
         <b>{fmtTokens(usage.input + usage.output)}</b> tok · <b>{fmtCost(usage.costUsd)}</b>
       </span>
+      {!running && resumable && (
+        <button className="btn" onClick={resumeRun} title="Continue the last run from where it stopped (reuses the saved session)">
+          Resume
+        </button>
+      )}
       {running ? (
         <button className="btn danger" onClick={stopRun}>Stop</button>
       ) : (

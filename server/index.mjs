@@ -26,6 +26,21 @@ const MOCK = !!process.env.MOCK;
 
 if (!existsSync(overlaysDir)) mkdirSync(overlaysDir, { recursive: true });
 
+// Last-run manifest so a run can be resumed after a credit limit / restart.
+const runsDir = path.join(repoRoot, "runs");
+if (!existsSync(runsDir)) mkdirSync(runsDir, { recursive: true });
+const lastRunFile = path.join(runsDir, "last.json");
+function safeJson(s) { try { return JSON.parse(s); } catch { return null; } }
+let lastRun = existsSync(lastRunFile) ? safeJson(readFileSync(lastRunFile, "utf8")) : null;
+let curRunMeta = null;
+function persistLastRun() {
+  if (!curRunMeta) return;
+  try {
+    writeFileSync(lastRunFile, JSON.stringify(curRunMeta, null, 2));
+    lastRun = { ...curRunMeta };
+  } catch {}
+}
+
 const app = express();
 app.use(express.json({ limit: "2mb" }));
 
@@ -65,16 +80,28 @@ const EVENT_CAP = 6000;
 function broadcast(obj) {
   eventLog.push(obj);
   if (eventLog.length > EVENT_CAP) eventLog = eventLog.slice(-EVENT_CAP);
+  if (curRunMeta) {
+    if (obj.type === "run:meta" && obj.sessionId) {
+      curRunMeta.sessionId = obj.sessionId;
+      persistLastRun();
+    } else if (obj.type === "run:finished") {
+      curRunMeta.status = obj.status;
+      if (obj.sessionId) curRunMeta.sessionId = obj.sessionId;
+      persistLastRun();
+    }
+  }
   const data = JSON.stringify(obj);
   for (const ws of sockets) if (ws.readyState === ws.OPEN) ws.send(data);
 }
 
-async function startRun(overlay, prompt) {
+async function startRun(overlay, prompt, resume) {
   if (active) {
     broadcast({ type: "error", message: "A run is already in progress." });
     return;
   }
   eventLog = []; // fresh buffer for this run
+  curRunMeta = { sessionId: resume || null, prompt, overlay, status: "running", startedAt: Date.now() };
+  persistLastRun(); // persist prompt+overlay up front so we can resume even if it dies
   const abort = new AbortController();
   const gate = new PermissionGate({ emit: broadcast, baseDir: repoRoot });
   active = { gate, abort };
@@ -82,7 +109,7 @@ async function startRun(overlay, prompt) {
     if (MOCK) {
       await runMock({ emit: broadcast, gate, overlay, signal: abort.signal });
     } else {
-      await runLive({ emit: broadcast, gate, overlay, workflowDir, prompt, signal: abort.signal, mergeOverlay });
+      await runLive({ emit: broadcast, gate, overlay, workflowDir, prompt, signal: abort.signal, mergeOverlay, resume });
     }
   } catch (e) {
     broadcast({ type: "error", message: String(e?.message || e) });
@@ -94,7 +121,7 @@ async function startRun(overlay, prompt) {
 
 wss.on("connection", (ws) => {
   sockets.add(ws);
-  ws.send(JSON.stringify({ type: "hello", mode: MOCK ? "mock" : "live", workflowDir, running: !!active }));
+  ws.send(JSON.stringify({ type: "hello", mode: MOCK ? "mock" : "live", workflowDir, running: !!active, resumable: !!lastRun }));
   // Replay the current / most-recent run so a refreshed page rebuilds its state
   // (graph highlight, logs, usage, pending approvals) without spending tokens.
   if (eventLog.length) {
@@ -113,6 +140,17 @@ wss.on("connection", (ws) => {
       const overlay = msg.overlay || loadDefaultOverlay();
       const prompt = msg.prompt || "/upwork-proposal";
       startRun(overlay, prompt); // not awaited: the run outlives this socket
+    } else if (msg.type === "run:resume") {
+      if (active) return;
+      if (!lastRun) {
+        ws.send(JSON.stringify({ type: "error", message: "No previous run to resume." }));
+        return;
+      }
+      startRun(
+        msg.overlay || lastRun.overlay || loadDefaultOverlay(),
+        msg.prompt || lastRun.prompt || "/upwork-proposal",
+        lastRun.sessionId || undefined
+      );
     } else if (msg.type === "run:stop") {
       if (active) {
         active.abort.abort();
