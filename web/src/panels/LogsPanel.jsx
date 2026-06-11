@@ -35,6 +35,7 @@ export default function LogsPanel() {
       className="panel"
       style={{ zIndex: 20 }}
     >
+      <div className="panel-inner">
       <div className="panel-head">
         <span className="panel-title">Logs · {shown.length}</span>
         <div className="logs-filter" style={{ border: "none", padding: 0 }}>
@@ -73,6 +74,7 @@ export default function LogsPanel() {
             )
           )
         )}
+      </div>
       </div>
     </Rnd>
   );

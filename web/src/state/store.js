@@ -123,6 +123,18 @@ export const useStore = create((set, get) => ({
 
   toOverlay: () => flowToOverlay(get().nodes, get().edges),
 
+  // Rebuild state from a buffered run after a reconnect / page refresh.
+  applyReplay: (events) => {
+    set((st) => ({
+      logs: [],
+      approvals: [],
+      usageByNode: {},
+      usageTotal: { input: 0, output: 0, costUsd: 0 },
+      nodes: st.nodes.map((n) => ({ ...n, data: { ...n.data, runState: "idle", tokens: 0 } })),
+    }));
+    for (const ev of events) get().applyEvent(ev);
+  },
+
   // ── live run event handling ───────────────────────────────
   applyEvent: (ev) => {
     const s = get();

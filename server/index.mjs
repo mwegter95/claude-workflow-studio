@@ -53,16 +53,55 @@ if (existsSync(dist)) app.use(express.static(dist));
 const server = createServer(app);
 const wss = new WebSocketServer({ server, path: "/ws" });
 
+// ── Server-level run state ──────────────────────────────────────────────────
+// The run lives on the server, not on a single socket, so a browser refresh
+// re-attaches to it instead of killing it. A run ends only on run:stop or when
+// it finishes. Events are buffered and replayed to any (re)connecting client.
+const sockets = new Set();
+let active = null; // { gate, abort }
+let eventLog = []; // buffered events for the current / most-recent run
+const EVENT_CAP = 6000;
+
+function broadcast(obj) {
+  eventLog.push(obj);
+  if (eventLog.length > EVENT_CAP) eventLog = eventLog.slice(-EVENT_CAP);
+  const data = JSON.stringify(obj);
+  for (const ws of sockets) if (ws.readyState === ws.OPEN) ws.send(data);
+}
+
+async function startRun(overlay, prompt) {
+  if (active) {
+    broadcast({ type: "error", message: "A run is already in progress." });
+    return;
+  }
+  eventLog = []; // fresh buffer for this run
+  const abort = new AbortController();
+  const gate = new PermissionGate({ emit: broadcast, baseDir: repoRoot });
+  active = { gate, abort };
+  try {
+    if (MOCK) {
+      await runMock({ emit: broadcast, gate, overlay, signal: abort.signal });
+    } else {
+      await runLive({ emit: broadcast, gate, overlay, workflowDir, prompt, signal: abort.signal, mergeOverlay });
+    }
+  } catch (e) {
+    broadcast({ type: "error", message: String(e?.message || e) });
+    broadcast({ type: "run:finished", runId: "n/a", status: "error" });
+  } finally {
+    active = null;
+  }
+}
+
 wss.on("connection", (ws) => {
-  let active = null; // { gate, abort }
+  sockets.add(ws);
+  ws.send(JSON.stringify({ type: "hello", mode: MOCK ? "mock" : "live", workflowDir, running: !!active }));
+  // Replay the current / most-recent run so a refreshed page rebuilds its state
+  // (graph highlight, logs, usage, pending approvals) without spending tokens.
+  if (eventLog.length) {
+    ws.send(JSON.stringify({ type: "replay", running: !!active, events: eventLog }));
+  }
 
-  const send = (obj) => {
-    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(obj));
-  };
-
-  send({ type: "hello", mode: MOCK ? "mock" : "live", workflowDir });
-
-  ws.on("message", async (raw) => {
+  ws.on("message", (raw) => {
     let msg;
     try {
       msg = JSON.parse(raw.toString());
@@ -71,37 +110,9 @@ wss.on("connection", (ws) => {
     }
 
     if (msg.type === "run:start") {
-      if (active) return send({ type: "error", message: "A run is already in progress." });
-      const abort = new AbortController();
-      const gate = new PermissionGate({ emit: send, baseDir: repoRoot });
-      active = { gate, abort };
       const overlay = msg.overlay || loadDefaultOverlay();
       const prompt = msg.prompt || "/upwork-proposal";
-
-      const finish = () => {
-        active = null;
-      };
-
-      try {
-        if (MOCK) {
-          await runMock({ emit: send, gate, overlay, signal: abort.signal });
-        } else {
-          await runLive({
-            emit: send,
-            gate,
-            overlay,
-            workflowDir,
-            prompt,
-            signal: abort.signal,
-            mergeOverlay,
-          });
-        }
-      } catch (e) {
-        send({ type: "error", message: String(e?.message || e) });
-        send({ type: "run:finished", runId: "n/a", status: "error" });
-      } finally {
-        finish();
-      }
+      startRun(overlay, prompt); // not awaited: the run outlives this socket
     } else if (msg.type === "run:stop") {
       if (active) {
         active.abort.abort();
@@ -113,11 +124,8 @@ wss.on("connection", (ws) => {
   });
 
   ws.on("close", () => {
-    if (active) {
-      active.abort.abort();
-      active.gate.denyAllPending("Client disconnected.");
-      active = null;
-    }
+    sockets.delete(ws);
+    // Intentionally do NOT stop the run on disconnect; only run:stop ends it.
   });
 });
 

@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { useStore } from "../state/store";
 import { startRun, stopRun } from "../ws";
 import { fmtTokens, fmtCost } from "../util";
 
 export default function Toolbar() {
+  const [saveMsg, setSaveMsg] = useState("");
   const mode = useStore((s) => s.mode);
   const runState = useStore((s) => s.runState);
   const prompt = useStore((s) => s.prompt);
@@ -16,11 +18,18 @@ export default function Toolbar() {
   const running = runState === "running";
 
   const save = async () => {
-    await fetch("/api/overlay/default", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(toOverlay()),
-    }).catch(() => {});
+    setSaveMsg("Saving…");
+    try {
+      const r = await fetch("/api/overlay/default", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(toOverlay()),
+      });
+      setSaveMsg(r.ok ? "Saved ✓" : "Save failed");
+    } catch {
+      setSaveMsg("Save failed");
+    }
+    setTimeout(() => setSaveMsg(""), 1600);
   };
 
   return (
@@ -38,7 +47,7 @@ export default function Toolbar() {
       />
       <button className="btn ghost" onClick={addReflection} disabled={running}>+ Reflection</button>
       <button className="btn ghost" onClick={addComm} disabled={running}>+ Channel</button>
-      <button className="btn ghost" onClick={save} disabled={running}>Save</button>
+      <button className="btn ghost" onClick={save} disabled={running}>{saveMsg || "Save"}</button>
       <span className="usage-hud">
         <b>{fmtTokens(usage.input + usage.output)}</b> tok · <b>{fmtCost(usage.costUsd)}</b>
       </span>

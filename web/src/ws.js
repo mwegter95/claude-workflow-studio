@@ -17,6 +17,10 @@ export function connectWs() {
     } catch {
       return;
     }
+    if (msg.type === "replay") {
+      useStore.getState().applyReplay(msg.events || []);
+      return;
+    }
     useStore.getState().applyEvent(msg);
   };
 

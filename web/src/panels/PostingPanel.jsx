@@ -17,6 +17,7 @@ export default function PostingPanel() {
       className="panel"
       style={{ zIndex: 19 }}
     >
+      <div className="panel-inner">
       <div className="panel-head">
         <span className="panel-title">Posting</span>
         <span className="node-kind">sent after the command</span>
@@ -27,6 +28,7 @@ export default function PostingPanel() {
           onChange={(e) => setPosting(e.target.value)}
           placeholder="Paste the Upwork posting and any notes here. On Run this becomes the input the orchestrator reads (after /upwork-proposal)."
         />
+      </div>
       </div>
     </Rnd>
   );

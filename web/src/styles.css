@@ -201,7 +201,10 @@ html, body, #root {
   text-transform: uppercase;
   color: var(--text-secondary);
 }
-.panel-body { flex: 1; overflow: auto; min-height: 0; }
+/* Rnd panels wrap content in .panel-inner, which fills the box absolutely so
+   the body can constrain and scroll regardless of react-rnd's box sizing. */
+.panel-inner { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.panel-body { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
 
 /* Logs */
 .logs { padding: 8px 10px; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.5; }
