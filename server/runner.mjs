@@ -1,10 +1,10 @@
 // runner.mjs - live run via the Claude Agent SDK.
 //
-// Streams thinking/text/tool calls as cockpit events and attributes each one to
-// the right graph node using `parent_tool_use_id` (every SDK message carries it;
-// it is the id of the spawning subagent tool call, or null for the main session).
-// Permissions go through the PermissionGate, and the session id is captured so a
-// run can be resumed later.
+// Attributes every streamed message to the right graph node. Subagents run while
+// the main thread is blocked, so any message between an Agent/Task dispatch and
+// its tool_result belongs to that subagent. We track that with a dispatch stack
+// (robust even when `parent_tool_use_id` is null on older sessions) and still
+// prefer `parent_tool_use_id` when the SDK provides it (handles parallel agents).
 //
 // The SDK is imported lazily so mock mode and `npm install --omit=optional`
 // never require the native binary.
@@ -17,7 +17,7 @@ const SUBAGENT_NODES = new Set([
 // docs; accept either so attribution does not depend on the name.
 const SPAWN_TOOLS = new Set(["Task", "Agent"]);
 
-export async function runLive({ emit, gate, overlay, workflowDir, prompt, signal, mergeOverlay, resume }) {
+export async function runLive({ emit, gate, overlay, workflowDir, prompt, signal, mergeOverlay, resume, debug }) {
   let query;
   try {
     ({ query } = await import("@anthropic-ai/claude-agent-sdk"));
@@ -46,8 +46,9 @@ export async function runLive({ emit, gate, overlay, workflowDir, prompt, signal
 
   const ctx = {
     emit,
-    subagentByToolId: new Map(), // spawn tool_use id -> subagent node
-    openSubagents: new Set(),    // subagent nodes currently running
+    debug,
+    subagentByToolId: new Map(), // spawn tool_use id -> subagent node (for parent_tool_use_id)
+    stack: [],                   // [{ id, node }] active dispatches, innermost last
     meta: { sessionId: null },
   };
 
@@ -68,9 +69,11 @@ export async function runLive({ emit, gate, overlay, workflowDir, prompt, signal
     for await (const msg of stream) {
       if (signal?.aborted) break;
       captureSession(msg, ctx);
+      trace(msg, ctx);
       route(msg, ctx);
     }
-    for (const n of ctx.openSubagents) emit({ type: "node:exit", nodeId: n, status: "ok" });
+    // Close out any subagents still marked active.
+    for (const { node } of ctx.stack) emit({ type: "node:exit", nodeId: node, status: "ok" });
     emit({ type: "node:exit", nodeId: "orchestrator", status: "ok" });
     emit({ type: "run:finished", runId, status: signal?.aborted ? "aborted" : "completed", sessionId: ctx.meta.sessionId });
   } catch (e) {
@@ -94,11 +97,56 @@ function captureSession(msg, ctx) {
   }
 }
 
+// One compact line per raw SDK message, written to runs/live-debug.jsonl, so we
+// can confirm exactly what the session sends (message type, parent id, tools).
+function trace(msg, ctx) {
+  if (!ctx.debug) return;
+  const tools = [];
+  let sub = null;
+  if (msg.type === "assistant") {
+    for (const b of msg.message?.content || []) {
+      if (b.type === "tool_use") {
+        tools.push(b.name);
+        if (SPAWN_TOOLS.has(b.name)) sub = b.input?.subagent_type || b.input?.subagentType || "?";
+      }
+    }
+  }
+  ctx.debug({
+    type: msg.type,
+    parent: msg.parent_tool_use_id ?? null,
+    tools,
+    sub,
+    stack: ctx.stack.map((s) => s.node),
+  });
+}
+
 // Which graph node does this message belong to?
 function nodeFor(msg, ctx) {
   const p = msg?.parent_tool_use_id;
   if (p && ctx.subagentByToolId.has(p)) return ctx.subagentByToolId.get(p);
+  if (ctx.stack.length) return ctx.stack[ctx.stack.length - 1].node; // active dispatch
   return "orchestrator";
+}
+
+function enterSubagent(block, parentNode, ctx) {
+  const sub = subNode(block.input);
+  if (!sub) return false;
+  ctx.subagentByToolId.set(block.id, sub);
+  ctx.stack.push({ id: block.id, node: sub });
+  ctx.emit({ type: "edge:active", from: parentNode, to: sub });
+  ctx.emit({ type: "node:enter", nodeId: sub, label: sub });
+  return true;
+}
+
+function exitSubagent(toolUseId, isError, ctx) {
+  if (!ctx.subagentByToolId.has(toolUseId)) return false;
+  const sub = ctx.subagentByToolId.get(toolUseId);
+  ctx.subagentByToolId.delete(toolUseId);
+  const i = ctx.stack.findIndex((s) => s.id === toolUseId);
+  if (i >= 0) ctx.stack.splice(i, 1);
+  ctx.emit({ type: "node:exit", nodeId: sub, status: isError ? "error" : "ok" });
+  ctx.emit({ type: "edge:active", from: sub, to: "orchestrator" });
+  return true;
 }
 
 function route(msg, ctx) {
@@ -119,19 +167,13 @@ function route(msg, ctx) {
   }
 
   if (msg.type === "assistant") {
-    const node = nodeFor(msg, ctx);
+    const node = nodeFor(msg, ctx); // node BEFORE any new dispatch in this message
     for (const block of msg.message?.content || []) {
       if (block.type === "tool_use") {
-        const sub = SPAWN_TOOLS.has(block.name) ? subNode(block.input) : null;
-        if (sub) {
-          ctx.subagentByToolId.set(block.id, sub);
-          if (!ctx.openSubagents.has(sub)) {
-            ctx.openSubagents.add(sub);
-            emit({ type: "edge:active", from: node, to: sub });
-            emit({ type: "node:enter", nodeId: sub, label: sub });
-          }
+        if (SPAWN_TOOLS.has(block.name) && enterSubagent(block, node, ctx)) {
+          // handled as a subagent dispatch
         } else {
-          emit({ type: "tool:use", nodeId: node, toolId: block.id, name: block.name, input: block.input });
+          emit({ type: "tool:use", nodeId: nodeFor(msg, ctx), toolId: block.id, name: block.name, input: block.input });
         }
       } else if (block.type === "text" && block.text?.trim()) {
         emit({ type: "log", channel: "text", nodeId: node, text: block.text });
@@ -154,19 +196,12 @@ function route(msg, ctx) {
   }
 
   if (msg.type === "user") {
-    const node = nodeFor(msg, ctx);
     for (const block of msg.message?.content || []) {
       if (block.type === "tool_result") {
-        if (ctx.subagentByToolId.has(block.tool_use_id)) {
-          const sub = ctx.subagentByToolId.get(block.tool_use_id);
-          ctx.subagentByToolId.delete(block.tool_use_id);
-          ctx.openSubagents.delete(sub);
-          emit({ type: "node:exit", nodeId: sub, status: block.is_error ? "error" : "ok" });
-          emit({ type: "edge:active", from: sub, to: "orchestrator" });
-        } else {
+        if (!exitSubagent(block.tool_use_id, block.is_error, ctx)) {
           emit({
             type: "tool:result",
-            nodeId: node,
+            nodeId: nodeFor(msg, ctx),
             toolId: block.tool_use_id,
             isError: !!block.is_error,
             preview: previewOf(block.content),

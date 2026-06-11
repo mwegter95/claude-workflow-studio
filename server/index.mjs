@@ -8,7 +8,7 @@
 import express from "express";
 import { WebSocketServer } from "ws";
 import { createServer } from "node:http";
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -105,11 +105,15 @@ async function startRun(overlay, prompt, resume) {
   const abort = new AbortController();
   const gate = new PermissionGate({ emit: broadcast, baseDir: repoRoot });
   active = { gate, abort };
+  // Raw message trace for debugging attribution (runs/live-debug.jsonl).
+  const debugFile = path.join(runsDir, "live-debug.jsonl");
+  try { writeFileSync(debugFile, ""); } catch {}
+  const debug = (line) => { try { appendFileSync(debugFile, JSON.stringify(line) + "\n"); } catch {} };
   try {
     if (MOCK) {
       await runMock({ emit: broadcast, gate, overlay, signal: abort.signal });
     } else {
-      await runLive({ emit: broadcast, gate, overlay, workflowDir, prompt, signal: abort.signal, mergeOverlay, resume });
+      await runLive({ emit: broadcast, gate, overlay, workflowDir, prompt, signal: abort.signal, mergeOverlay, resume, debug });
     }
   } catch (e) {
     broadcast({ type: "error", message: String(e?.message || e) });
