@@ -1,0 +1,21 @@
+{
+  "name": "claude-workflow-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c green,cyan \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:mock": "concurrently -n server,web -c green,cyan \"npm:dev:server:mock\" \"npm:dev:web\"",
+    "dev:server": "npm --prefix server run dev",
+    "dev:server:mock": "npm --prefix server run dev:mock",
+    "dev:web": "npm --prefix web run dev",
+    "build": "npm --prefix web run build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

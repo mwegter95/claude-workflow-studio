@@ -1,0 +1,29 @@
+{
+  "_comment": "Permissive auto-accept. Only actions matched here pause for GUI approval. Edit freely; the server reloads this on each run start.",
+  "allowedRoots": [
+    "../upwork-agentic-workflow",
+    "../michaelwegter.com",
+    "../mw-backend"
+  ],
+  "autoAllowTools": [
+    "Read", "Grep", "Glob", "LS", "WebSearch", "WebFetch", "Task",
+    "TodoWrite", "NotebookRead"
+  ],
+  "gateWritesOutsideRoots": true,
+  "dangerousBashPatterns": [
+    { "re": "\\brm\\s+-[a-z]*r[a-z]*f|\\brm\\s+-[a-z]*f[a-z]*r", "reason": "Recursive force delete (rm -rf)" },
+    { "re": "\\bsudo\\b", "reason": "Elevated privileges (sudo)" },
+    { "re": "\\b(drop|truncate)\\s+(table|database)\\b", "i": true, "reason": "Database drop/truncate" },
+    { "re": "\\bdelete\\s+from\\b(?![\\s\\S]*\\bwhere\\b)", "i": true, "reason": "Unscoped DELETE FROM (no WHERE)" },
+    { "re": "\\brm\\b[^\\n]*\\.(db|sqlite|sqlite3)\\b", "i": true, "reason": "Deleting a database file" },
+    { "re": "\\bgit\\s+push\\b[^\\n]*(--force|-f)\\b", "reason": "Force push (history rewrite)" },
+    { "re": "\\bgit\\s+reset\\s+--hard\\b", "reason": "Hard reset (discards work)" },
+    { "re": "\\bgit\\s+clean\\s+-[a-z]*f", "reason": "git clean -f (deletes untracked files)" },
+    { "re": "\\b(mkfs|fdisk|dd)\\b", "reason": "Disk-level operation" },
+    { "re": ">\\s*/dev/sd|/dev/nvme", "reason": "Writing to a raw disk device" },
+    { "re": "\\bchmod\\s+-R\\s+777\\b", "reason": "Recursive world-writable permissions" },
+    { "re": "\\b(shutdown|reboot|halt|killall)\\b", "reason": "System / process control" },
+    { "re": "curl[^\\n|]*\\|\\s*(sudo\\s+)?(sh|bash)|wget[^\\n|]*\\|\\s*(sudo\\s+)?(sh|bash)", "reason": "Piping a downloaded script into a shell" },
+    { "re": "\\b:\\s*\\(\\)\\s*\\{\\s*:\\|:&\\s*\\}", "reason": "Fork bomb" }
+  ]
+}

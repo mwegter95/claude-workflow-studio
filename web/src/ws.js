@@ -1,0 +1,52 @@
+import { useStore } from "./state/store";
+
+let socket = null;
+let reconnectTimer = null;
+
+export function connectWs() {
+  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+    return socket;
+  }
+  const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
+  socket = new WebSocket(url);
+
+  socket.onmessage = (e) => {
+    let msg;
+    try {
+      msg = JSON.parse(e.data);
+    } catch {
+      return;
+    }
+    useStore.getState().applyEvent(msg);
+  };
+
+  socket.onclose = () => {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(connectWs, 1500);
+  };
+
+  socket.onerror = () => socket && socket.close();
+
+  return socket;
+}
+
+export function wsSend(obj) {
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify(obj));
+    return true;
+  }
+  return false;
+}
+
+export function startRun() {
+  const { prompt, toOverlay } = useStore.getState();
+  wsSend({ type: "run:start", prompt, overlay: toOverlay() });
+}
+
+export function stopRun() {
+  wsSend({ type: "run:stop" });
+}
+
+export function decideApproval(approvalId, decision, note) {
+  wsSend({ type: "approval:decision", approvalId, decision, note });
+}
