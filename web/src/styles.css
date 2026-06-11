@@ -201,7 +201,7 @@ html, body, #root {
   text-transform: uppercase;
   color: var(--text-secondary);
 }
-.panel-body { flex: 1; overflow: auto; }
+.panel-body { flex: 1; overflow: auto; min-height: 0; }
 
 /* Logs */
 .logs { padding: 8px 10px; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.5; }
@@ -213,6 +213,15 @@ html, body, #root {
 .log-row.result .log-text { color: var(--green); }
 .log-row.system .log-text { color: var(--mustard); }
 .log-row.text .log-text { color: var(--text-primary); }
+.log-row.approval { background: rgba(232, 56, 40, 0.10); align-items: center; }
+.log-row.approval .log-text { color: var(--red); }
+.log-approve { display: flex; gap: 6px; flex: none; }
+.log-approve button {
+  font-family: var(--font-mono); font-size: 10px; padding: 2px 8px; border-radius: 3px;
+  border: 1px solid var(--border-active); background: var(--bg-card); color: var(--text-primary); cursor: pointer;
+}
+.log-approve button.allow { border-color: var(--red); color: var(--red); }
+.log-approve button:hover { background: var(--bg-card-hover); }
 .logs-filter { display: flex; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap; }
 .chip-toggle {
   font-family: var(--font-mono); font-size: 10px; padding: 2px 7px; border-radius: 3px;

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Rnd } from "react-rnd";
 import { useStore } from "../state/store";
+import { decideApproval } from "../ws";
 
-const CHANNELS = ["thinking", "text", "tool", "result", "system"];
+const CHANNELS = ["thinking", "text", "tool", "result", "system", "approval"];
 
 export default function LogsPanel() {
   const logs = useStore((s) => s.logs);
@@ -52,12 +53,25 @@ export default function LogsPanel() {
         {shown.length === 0 ? (
           <div className="empty-hint">No logs yet. Press Run to start a pass.</div>
         ) : (
-          shown.map((l) => (
-            <div className={`log-row ${l.channel}`} key={l.id}>
-              <span className="log-node">{l.nodeId}</span>
-              <span className="log-text">{l.text}</span>
-            </div>
-          ))
+          shown.map((l) =>
+            l.channel === "approval" ? (
+              <div className="log-row approval" key={l.id}>
+                <span className="log-node">{l.nodeId}</span>
+                <span className="log-text">{l.text}</span>
+                {l.pending && (
+                  <span className="log-approve">
+                    <button onClick={() => decideApproval(l.approvalId, "deny")}>deny</button>
+                    <button className="allow" onClick={() => decideApproval(l.approvalId, "allow")}>allow</button>
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className={`log-row ${l.channel}`} key={l.id}>
+                <span className="log-node">{l.nodeId}</span>
+                <span className="log-text">{l.text}</span>
+              </div>
+            )
+          )
         )}
       </div>
     </Rnd>

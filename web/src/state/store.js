@@ -185,11 +185,27 @@ export const useStore = create((set, get) => ({
           },
         });
         break;
-      case "approval:request":
+      case "approval:request": {
+        const activeNode = s.nodes.find((n) => n.data.runState === "running")?.id || "gate";
         set({ approvals: [...s.approvals, ev] });
+        get()._pushLog({
+          channel: "approval",
+          nodeId: activeNode,
+          text: `Approval needed: ${ev.toolName} (${ev.reason})`,
+          approvalId: ev.approvalId,
+          pending: true,
+        });
         break;
+      }
       case "approval:resolved":
-        set({ approvals: s.approvals.filter((a) => a.approvalId !== ev.approvalId) });
+        set({
+          approvals: s.approvals.filter((a) => a.approvalId !== ev.approvalId),
+          logs: s.logs.map((l) =>
+            l.approvalId === ev.approvalId
+              ? { ...l, pending: false, text: `${l.text}  ${ev.decision === "allow" ? "ALLOWED" : "DENIED"}` }
+              : l
+          ),
+        });
         break;
       case "run:finished":
         set({ runState: "finished" });
@@ -203,9 +219,12 @@ export const useStore = create((set, get) => ({
     }
   },
 
-  _pushLog: ({ channel, nodeId, text }) =>
+  _pushLog: ({ channel, nodeId, text, ...extra }) =>
     set((st) => ({
-      logs: [...st.logs.slice(-499), { id: ++logSeq, ts: Date.now(), channel, nodeId: nodeId || "-", text: text || "" }],
+      logs: [
+        ...st.logs.slice(-499),
+        { id: ++logSeq, ts: Date.now(), channel, nodeId: nodeId || "-", text: text || "", ...extra },
+      ],
     })),
 
   _flashEdge: (from, to) => {
