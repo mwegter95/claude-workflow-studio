@@ -29,10 +29,16 @@ export async function runLive({ emit, gate, overlay, workflowDir, prompt, signal
     return;
   }
 
-  const { agents, appendSystemPrompt } = mergeOverlay(overlay, workflowDir);
+  const { agents, appendSystemPrompt, model, modelSummary } = mergeOverlay(overlay, workflowDir);
   const runId = "live-" + Date.now();
   emit({ type: "run:started", runId });
   emit({ type: "node:enter", nodeId: "orchestrator", label: "Orchestrator" });
+  emit({
+    type: "log",
+    channel: "system",
+    nodeId: "orchestrator",
+    text: "Models -> " + (modelSummary?.length ? modelSummary.join(", ") : "Claude Code defaults"),
+  });
 
   // Node stack: streamed deltas are attributed to the top node.
   const stack = ["orchestrator"];
@@ -44,6 +50,7 @@ export async function runLive({ emit, gate, overlay, workflowDir, prompt, signal
     settingSources: ["project"], // load the existing .claude agents + slash command + CLAUDE.md
     includePartialMessages: true, // stream thinking/text deltas
     canUseTool: gate.canUseTool, // the auto-accept-unless-dangerous gate
+    ...(model ? { model } : {}), // top-level model from the Orchestrator node
     ...(Object.keys(agents).length ? { agents } : {}),
     ...(appendSystemPrompt ? { appendSystemPrompt } : {}),
     abortController: toAbortController(signal),

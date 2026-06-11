@@ -11,6 +11,8 @@ export default function Toolbar() {
   const addComm = useStore((s) => s.addComm);
   const toOverlay = useStore((s) => s.toOverlay);
   const usage = useStore((s) => s.usageTotal);
+  const nodes = useStore((s) => s.nodes);
+  const mainModel = nodes.find((n) => n.data.kind === "orchestrator")?.data.model || "inherit";
   const running = runState === "running";
 
   const save = async () => {
@@ -25,6 +27,9 @@ export default function Toolbar() {
     <div className="toolbar">
       <span className="brand">Claude Workflow Studio<span className="dot">.</span></span>
       <span className={`mode ${mode}`}>{mode}</span>
+      <span className="mode" title="Main model — set it on the Orchestrator node. Subagents set to 'inherit' use this.">
+        model: {mainModel === "inherit" ? "default" : mainModel}
+      </span>
       <input
         className="prompt"
         value={prompt}

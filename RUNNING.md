@@ -33,6 +33,21 @@ Open `http://localhost:5180`. The toolbar badge shows `mock` or `live`.
 - **+ Reflection / + Channel**: drop a new module onto the canvas. Edits save to
   `overlays/default.json` (Save button); your `.claude` files are never changed.
 
+## Choosing models
+
+Every node carries its own model. Click a node, then set **Model** in the
+Inspector (opus / sonnet / haiku / inherit):
+
+- The **Orchestrator** node sets the *main* model for the run. It shows in the
+  toolbar as `model: ...`. Any subagent left on `inherit` uses this one.
+- Each **subagent** node can pin its own model or stay on `inherit`.
+
+`inherit` on the Orchestrator means "use Claude Code's default model"; pick a
+concrete model to lock the run to it. When a run starts, the logs print a line
+like `Models -> main=sonnet, intake=haiku, researcher=sonnet, ...` so you can
+confirm exactly what is in play. Changes take effect on the next **Run**; click
+**Save** to persist them to `overlays/default.json`.
+
 ## Run a real proposal
 
 1. `npm run dev`.

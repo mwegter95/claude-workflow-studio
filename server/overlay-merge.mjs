@@ -56,17 +56,30 @@ export function mergeOverlay(overlay, workflowDir) {
   const base = loadBaseAgents(workflowDir);
   const agents = {};
   const directives = [];
+  const modelSummary = [];
+  let mainModel; // top-level query model, taken from the Orchestrator node
 
   for (const node of overlay?.nodes || []) {
-    if (node.kind === "agent" && node.agent && base[node.agent]) {
+    if (node.kind === "orchestrator") {
+      if (node.model && node.model !== "inherit") mainModel = node.model;
+      modelSummary.unshift(`main=${mainModel || "default"}`);
+    } else if (node.kind === "agent" && node.agent && base[node.agent]) {
       const b = base[node.agent];
       const tools = node.tools && node.tools.length ? node.tools : b.tools;
+      // A concrete node model wins; else the .claude file's model; else inherit.
+      const resolvedModel =
+        node.model && node.model !== "inherit"
+          ? node.model
+          : b.model && b.model !== "inherit"
+          ? b.model
+          : undefined;
       agents[node.agent] = {
         description: b.description,
         prompt: b.prompt,
         ...(tools ? { tools } : {}),
-        ...(node.model || b.model ? { model: node.model || b.model } : {}),
+        ...(resolvedModel ? { model: resolvedModel } : {}),
       };
+      modelSummary.push(`${node.agent}=${resolvedModel || "inherit"}`);
       if (node.tools && node.tools.length) {
         directives.push(
           `Agent "${node.agent}" tool set was changed in the studio to: ${node.tools.join(", ")}.`
@@ -91,5 +104,5 @@ export function mergeOverlay(overlay, workflowDir) {
     ? "Studio overlay directives (apply these to this run):\n- " + directives.join("\n- ")
     : undefined;
 
-  return { agents, appendSystemPrompt };
+  return { agents, appendSystemPrompt, model: mainModel, modelSummary };
 }

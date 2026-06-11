@@ -81,10 +81,19 @@ const TOKENS = {
   evaluator: { input: 7400, output: 1500 },
 };
 
-export async function runMock({ emit, gate, signal }) {
+export async function runMock({ emit, gate, overlay, signal }) {
   const runId = "mock-" + Date.now();
   emit({ type: "run:started", runId });
   emit({ type: "node:enter", nodeId: "orchestrator", label: "Orchestrator" });
+  const models = (overlay?.nodes || []).map(
+    (n) => `${n.kind === "orchestrator" ? "main" : n.agent || n.id}=${n.model || "inherit"}`
+  );
+  emit({
+    type: "log",
+    channel: "system",
+    nodeId: "orchestrator",
+    text: "Models -> " + (models.length ? models.join(", ") : "Claude Code defaults"),
+  });
   emit({ type: "log", channel: "system", nodeId: "orchestrator", text: "Dispatching the pipeline (mock run)." });
   await sleep(500);
 
