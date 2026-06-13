@@ -10,7 +10,9 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { outPathFor } from "./engine.mjs";
 
 const COND = new Set(["eval", "gate", "reflection"]);
-const START = new Set(["input", "orchestrator", "start"]);
+// Only a bare input/start node is a pass-through. The orchestrator now runs a
+// real startup-planning query (see .claude/agents/orchestrator.md).
+const START = new Set(["input", "start"]);
 
 function abortFrom(signal) {
   const ac = new AbortController();

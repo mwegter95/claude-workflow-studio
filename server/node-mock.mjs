@@ -4,9 +4,10 @@
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const COND = new Set(["eval", "gate", "reflection"]);
-const START = new Set(["input", "orchestrator", "start"]);
+const START = new Set(["input", "start"]);
 
 const TOKENS = {
+  orchestrator: { input: 8200, output: 2400 },
   intake: { input: 4200, output: 900 },
   planner: { input: 6100, output: 1400 },
   researcher: { input: 9800, output: 2100 },
@@ -17,6 +18,7 @@ const TOKENS = {
 };
 
 const THINK = {
+  orchestrator: "Reading the posting, choosing a clean project slug, and setting the plan-of-attack.",
   intake: "Pulling every explicit requirement out of the posting.",
   planner: "Choosing the demo concept and the hero feature.",
   researcher: "Gathering domain facts and the scaffold to clone.",
@@ -37,6 +39,21 @@ export async function mockNode(node, { emit, gate, signal, attempt }) {
   }
   if (node.kind === "end") {
     emit({ type: "log", channel: "system", nodeId: id, text: "Reached end." });
+    return { verdict: "pass" };
+  }
+
+  // Orchestrator does real startup planning before intake.
+  if (node.kind === "orchestrator") {
+    emit({ type: "log", channel: "thinking", nodeId: id, text: THINK.orchestrator });
+    await sleep(450);
+    emit({ type: "tool:use", nodeId: id, name: "Bash", text: "Bash: scaffold the run directory" });
+    await sleep(380);
+    emit({ type: "log", channel: "text", nodeId: id, text: "SLUG: dog-grooming-booking. Direction: a variable-length booking widget that prices by service + dog size." });
+    await sleep(360);
+    emit({ type: "log", channel: "result", nodeId: id, text: "wrote startup brief (orchestrator.out); intake will extract requirements next" });
+    const uo = TOKENS.orchestrator;
+    emit({ type: "usage", nodeId: id, input: uo.input, output: uo.output });
+    await sleep(250);
     return { verdict: "pass" };
   }
 

@@ -8,7 +8,7 @@
 import express from "express";
 import { WebSocketServer } from "ws";
 import { createServer } from "node:http";
-import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -19,14 +19,12 @@ import { mockNode } from "./node-mock.mjs";
 import { makeLiveNode } from "./node-live.mjs";
 
 function slugify(s) {
-  return String(s || "")
-    .replace(/^\/upwork-proposal/i, "")
-    .trim()
-    .split("\n")[0]
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
+  let t = String(s || "").replace(/^\/upwork-proposal/i, "").trim().split("\n")[0].toLowerCase();
+  // Drop common filler lead-ins so the run name isn't "looking-for-a-developer...".
+  t = t.replace(/^(looking for|seeking|need|i need|hiring|wanted|want to hire|we need|build|create|develop|please|help)\b[\s:_-]*/i, "");
+  t = t.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const words = t.split("-").filter(Boolean).slice(0, 5).join("-");
+  return words.slice(0, 40) || "proposal-run";
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -71,6 +69,16 @@ app.post("/api/overlay/:name", (req, res) => {
   const name = sanitize(req.params.name);
   writeFileSync(path.join(overlaysDir, `${name}.json`), JSON.stringify(req.body, null, 2));
   res.json({ ok: true });
+});
+
+// List saved layouts (overlay names) for the studio's layout picker.
+app.get("/api/overlays", (_req, res) => {
+  try {
+    const names = readdirSync(overlaysDir).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).sort();
+    res.json({ overlays: names.length ? names : ["default"] });
+  } catch {
+    res.json({ overlays: ["default"] });
+  }
 });
 
 // Serve the built UI in production (after `npm run build`).

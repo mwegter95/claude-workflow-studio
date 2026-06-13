@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "../state/store";
 import { startRun, stopRun, resumeRun } from "../ws";
 import { fmtTokens, fmtCost } from "../util";
 
 export default function Toolbar() {
   const [saveMsg, setSaveMsg] = useState("");
+  const [overlays, setOverlays] = useState(["default"]);
   const mode = useStore((s) => s.mode);
   const runState = useStore((s) => s.runState);
   const prompt = useStore((s) => s.prompt);
@@ -12,25 +13,53 @@ export default function Toolbar() {
   const addNode = useStore((s) => s.addNode);
   const relayout = useStore((s) => s.relayout);
   const toOverlay = useStore((s) => s.toOverlay);
+  const loadFromOverlay = useStore((s) => s.loadFromOverlay);
+  const currentOverlayName = useStore((s) => s.currentOverlayName);
+  const setCurrentOverlayName = useStore((s) => s.setCurrentOverlayName);
   const usage = useStore((s) => s.usageTotal);
   const resumable = useStore((s) => s.resumable);
   const nodes = useStore((s) => s.nodes);
   const mainModel = nodes.find((n) => n.data.kind === "orchestrator")?.data.model || "inherit";
   const running = runState === "running";
 
-  const save = async () => {
+  const refreshOverlays = () =>
+    fetch("/api/overlays").then((r) => r.json()).then((d) => setOverlays(d.overlays || ["default"])).catch(() => {});
+
+  useEffect(() => { refreshOverlays(); }, []);
+
+  const flash = (m) => { setSaveMsg(m); setTimeout(() => setSaveMsg(""), 1600); };
+
+  const saveTo = async (name) => {
     setSaveMsg("Saving…");
     try {
-      const r = await fetch("/api/overlay/default", {
+      const r = await fetch(`/api/overlay/${encodeURIComponent(name)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(toOverlay()),
       });
-      setSaveMsg(r.ok ? "Saved ✓" : "Save failed");
+      flash(r.ok ? "Saved ✓" : "Save failed");
     } catch {
-      setSaveMsg("Save failed");
+      flash("Save failed");
     }
-    setTimeout(() => setSaveMsg(""), 1600);
+  };
+
+  const save = () => saveTo(currentOverlayName || "default");
+
+  const saveAs = async () => {
+    const raw = window.prompt("Save layout as:", currentOverlayName === "default" ? "" : currentOverlayName);
+    if (!raw) return;
+    const name = raw.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "layout";
+    await saveTo(name);
+    setCurrentOverlayName(name);
+    await refreshOverlays();
+  };
+
+  const loadLayout = async (name) => {
+    if (!name) return;
+    try {
+      const data = await fetch(`/api/overlay/${encodeURIComponent(name)}`).then((r) => (r.ok ? r.json() : null));
+      if (data) loadFromOverlay(data, name);
+    } catch {}
   };
 
   return (
@@ -40,22 +69,30 @@ export default function Toolbar() {
       <span className="mode" title="Main model — set on the Orchestrator/start node; inherit agents follow it.">
         model: {mainModel === "inherit" ? "default" : mainModel}
       </span>
-      <input
-        className="prompt"
-        value={prompt}
-        onChange={(e) => setPrompt(e.target.value)}
-        placeholder="/upwork-proposal"
-      />
+      <input className="prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="/upwork-proposal" />
 
       <div className="palette">
         <button className="btn ghost" onClick={() => addNode("agent")} disabled={running} title="Add an agent node">+ Agent</button>
         <button className="btn ghost" onClick={() => addNode("eval")} disabled={running} title="Add an eval check">+ Eval</button>
         <button className="btn ghost" onClick={() => addNode("reflection")} disabled={running} title="Add a reflection check">+ Reflect</button>
         <button className="btn ghost" onClick={() => addNode("gate")} disabled={running} title="Add a gate/condition">+ Gate</button>
-        <button className="btn ghost" onClick={relayout} disabled={running} title="Auto-layout the graph">Tidy</button>
+        <button className="btn ghost" onClick={relayout} disabled={running} title="Auto-layout">Tidy</button>
       </div>
 
-      <button className="btn ghost" onClick={save} disabled={running}>{saveMsg || "Save"}</button>
+      <div className="palette" title="Saved layouts">
+        <select
+          className="layout-select"
+          value={overlays.includes(currentOverlayName) ? currentOverlayName : ""}
+          onChange={(e) => loadLayout(e.target.value)}
+          disabled={running}
+        >
+          {!overlays.includes(currentOverlayName) && <option value="">{currentOverlayName}*</option>}
+          {overlays.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+        <button className="btn ghost" onClick={save} disabled={running}>{saveMsg || "Save"}</button>
+        <button className="btn ghost" onClick={saveAs} disabled={running} title="Save as a new named layout">Save as</button>
+      </div>
+
       <span className="usage-hud">
         <b>{fmtTokens(usage.input + usage.output)}</b> tok · <b>{fmtCost(usage.costUsd)}</b>
       </span>

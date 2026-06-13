@@ -83,6 +83,14 @@ export const useStore = create((set, get) => ({
   usageTotal: { input: 0, output: 0, costUsd: 0 },
   resumable: false,
   sessionId: null,
+  currentOverlayName: "default",
+
+  setCurrentOverlayName: (currentOverlayName) => set({ currentOverlayName }),
+  loadFromOverlay: (overlay, name) => {
+    const safe = overlay && overlay.nodes ? overlay : { nodes: [], edges: [] };
+    const edges = toFlowEdges(safe);
+    set({ nodes: withSteps(toFlowNodes(safe), edges), edges, currentOverlayName: name || "default", selectedId: null, selectedEdgeId: null });
+  },
 
   setPrompt: (prompt) => set({ prompt }),
   setPosting: (posting) => set({ posting }),
