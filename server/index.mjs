@@ -8,7 +8,7 @@
 import express from "express";
 import { WebSocketServer } from "ws";
 import { createServer } from "node:http";
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -51,6 +51,19 @@ function persistLastRun() {
   } catch {}
 }
 
+// Per-run records: a manifest + the full event stream, so a run survives a
+// crash / credit limit and can be browsed and resumed later.
+const recordsDir = path.join(runsDir, "records");
+if (!existsSync(recordsDir)) mkdirSync(recordsDir, { recursive: true });
+let curRec = null; // { dir, eventsPath, manifest }
+function recDirFor(slug) {
+  const safe = String(slug || "run").replace(/[^a-z0-9_-]/gi, "-").slice(0, 64) || "run";
+  return path.join(recordsDir, safe);
+}
+function writeManifest(rec) {
+  try { writeFileSync(path.join(rec.dir, "manifest.json"), JSON.stringify(rec.manifest, null, 2)); } catch {}
+}
+
 const app = express();
 app.use(express.json({ limit: "2mb" }));
 
@@ -69,6 +82,27 @@ app.post("/api/overlay/:name", (req, res) => {
   const name = sanitize(req.params.name);
   writeFileSync(path.join(overlaysDir, `${name}.json`), JSON.stringify(req.body, null, 2));
   res.json({ ok: true });
+});
+
+// List saved runs (most recent first) for the Load run picker.
+app.get("/api/runs", (_req, res) => {
+  try {
+    const dirs = existsSync(recordsDir) ? readdirSync(recordsDir) : [];
+    const runs = dirs
+      .map((d) => {
+        try {
+          const m = JSON.parse(readFileSync(path.join(recordsDir, d, "manifest.json"), "utf8"));
+          return { slug: m.slug, status: m.status, mode: m.mode, startedAt: m.startedAt, finishedAt: m.finishedAt };
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean)
+      .sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
+    res.json({ runs });
+  } catch {
+    res.json({ runs: [] });
+  }
 });
 
 // List saved layouts (overlay names) for the studio's layout picker.
@@ -100,32 +134,48 @@ const EVENT_CAP = 6000;
 function broadcast(obj) {
   eventLog.push(obj);
   if (eventLog.length > EVENT_CAP) eventLog = eventLog.slice(-EVENT_CAP);
-  if (curRunMeta) {
-    if (obj.type === "run:meta" && obj.sessionId) {
-      curRunMeta.sessionId = obj.sessionId;
+  const data = JSON.stringify(obj);
+  if (curRec) {
+    try { appendFileSync(curRec.eventsPath, data + "\n"); } catch {}
+    if (obj.type === "run:finished") {
+      curRec.manifest.status = obj.status;
+      curRec.manifest.finishedAt = Date.now();
+      if (obj.sessionId) curRec.manifest.sessionId = obj.sessionId;
+      writeManifest(curRec);
       persistLastRun();
-    } else if (obj.type === "run:finished") {
-      curRunMeta.status = obj.status;
-      if (obj.sessionId) curRunMeta.sessionId = obj.sessionId;
+    } else if (obj.type === "run:meta" && obj.sessionId) {
+      curRec.manifest.sessionId = obj.sessionId;
+      writeManifest(curRec);
       persistLastRun();
     }
   }
-  const data = JSON.stringify(obj);
   for (const ws of sockets) if (ws.readyState === ws.OPEN) ws.send(data);
 }
 
-async function startRun(overlay, prompt, resume) {
+async function startRun(overlay, prompt, resume, runDirOverride) {
   if (active) {
     broadcast({ type: "error", message: "A run is already in progress." });
     return;
   }
   eventLog = []; // fresh buffer for this run
-  const slug = slugify(prompt) || "run-" + Date.now();
+  const slug = resume && lastRun?.slug ? lastRun.slug : slugify(prompt) || "proposal-run";
   // Live writes real artifacts into the workflow's run dir; mock uses scratch.
-  const runDir = MOCK ? path.join(runsDir, "mock-" + slug) : path.join(workflowDir, "upwork-runs", slug);
+  const runDir = runDirOverride || (MOCK ? path.join(runsDir, "mock-" + slug) : path.join(workflowDir, "upwork-runs", slug));
   try { mkdirSync(runDir, { recursive: true }); } catch {}
 
-  curRunMeta = { sessionId: resume || null, prompt, overlay, slug, runDir, status: "running", startedAt: Date.now() };
+  // Per-run record (manifest + appended events) for Load run / resume.
+  const dir = recDirFor(slug);
+  try { mkdirSync(dir, { recursive: true }); } catch {}
+  const manifest = {
+    slug, prompt, overlay, mode: MOCK ? "mock" : "live", runDir,
+    status: "running", startedAt: Date.now(), finishedAt: null,
+    sessionId: typeof resume === "string" ? resume : null,
+  };
+  const eventsPath = path.join(dir, "events.jsonl");
+  try { writeFileSync(eventsPath, ""); } catch {}
+  curRec = { dir, eventsPath, manifest };
+  writeManifest(curRec);
+  curRunMeta = manifest;
   persistLastRun(); // persist up front so we can resume even if the run dies
 
   const abort = new AbortController();
@@ -143,6 +193,12 @@ async function startRun(overlay, prompt, resume) {
     broadcast({ type: "run:finished", runId: "n/a", status: "error" });
   } finally {
     active = null;
+    if (curRec && curRec.manifest.status === "running") {
+      curRec.manifest.status = "stopped";
+      curRec.manifest.finishedAt = Date.now();
+      writeManifest(curRec);
+    }
+    curRec = null;
   }
 }
 
@@ -176,8 +232,26 @@ wss.on("connection", (ws) => {
       startRun(
         msg.overlay || lastRun.overlay || loadDefaultOverlay(),
         msg.prompt || lastRun.prompt || "/upwork-proposal",
-        lastRun.sessionId || undefined
+        true,
+        lastRun.runDir
       );
+    } else if (msg.type === "run:load") {
+      const slug = sanitize(msg.slug || "");
+      try {
+        const dir = recDirFor(slug);
+        const manifest = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8"));
+        let events = [];
+        try {
+          events = readFileSync(path.join(dir, "events.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+        } catch {}
+        if (events.length > 5000) events = events.slice(-5000);
+        lastRun = manifest;
+        curRunMeta = manifest;
+        persistLastRun();
+        ws.send(JSON.stringify({ type: "load", overlay: manifest.overlay, events, slug: manifest.slug, status: manifest.status }));
+      } catch {
+        ws.send(JSON.stringify({ type: "error", message: "Could not load run: " + slug }));
+      }
     } else if (msg.type === "run:stop") {
       if (active) {
         active.abort.abort();

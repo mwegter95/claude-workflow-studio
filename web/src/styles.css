@@ -298,6 +298,18 @@ html, body, #root {
   font-family: var(--font-mono); font-size: 11px; padding: 6px 8px; border-radius: 4px; max-width: 150px;
 }
 
+/* Runs list */
+.run-row {
+  display: flex; align-items: center; gap: 10px; padding: 9px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.run-slug { font-family: var(--font-display); font-size: 14px; color: var(--text-primary); }
+.run-meta { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.run-status--running { color: var(--cyan); }
+.run-status--completed { color: var(--green); }
+.run-status--stopped, .run-status--aborted { color: var(--mustard); }
+.run-status--error { color: var(--red); }
+
 /* Edge controls */
 .edge-tools { position: absolute; display: flex; gap: 5px; align-items: center; pointer-events: all; }
 .edge-kind {

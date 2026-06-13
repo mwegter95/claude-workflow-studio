@@ -18,6 +18,7 @@ export default function Toolbar() {
   const setCurrentOverlayName = useStore((s) => s.setCurrentOverlayName);
   const usage = useStore((s) => s.usageTotal);
   const resumable = useStore((s) => s.resumable);
+  const setRunsOpen = useStore((s) => s.setRunsOpen);
   const nodes = useStore((s) => s.nodes);
   const mainModel = nodes.find((n) => n.data.kind === "orchestrator")?.data.model || "inherit";
   const running = runState === "running";
@@ -96,6 +97,7 @@ export default function Toolbar() {
       <span className="usage-hud">
         <b>{fmtTokens(usage.input + usage.output)}</b> tok · <b>{fmtCost(usage.costUsd)}</b>
       </span>
+      <button className="btn ghost" onClick={() => setRunsOpen(true)} disabled={running} title="Load a past run and continue it">Load run</button>
       {!running && resumable && (
         <button className="btn" onClick={resumeRun} title="Continue the last run, skipping finished steps">Resume</button>
       )}

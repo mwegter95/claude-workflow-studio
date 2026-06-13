@@ -21,6 +21,13 @@ export function connectWs() {
       useStore.getState().applyReplay(msg.events || []);
       return;
     }
+    if (msg.type === "load") {
+      const st = useStore.getState();
+      st.loadFromOverlay(msg.overlay || { nodes: [], edges: [] }, st.currentOverlayName);
+      st.applyReplay(msg.events || []);
+      st.markRunLoaded();
+      return;
+    }
     useStore.getState().applyEvent(msg);
   };
 
@@ -50,6 +57,10 @@ export function startRun() {
 
 export function stopRun() {
   wsSend({ type: "run:stop" });
+}
+
+export function loadRun(slug) {
+  wsSend({ type: "run:load", slug });
 }
 
 export function resumeRun() {

@@ -6,6 +6,7 @@ import LogsPanel from "./panels/LogsPanel";
 import Inspector from "./panels/Inspector";
 import ApprovalModal from "./panels/ApprovalModal";
 import PostingPanel from "./panels/PostingPanel";
+import RunsPanel from "./panels/RunsPanel";
 import { connectWs } from "./ws";
 
 export default function App() {
@@ -22,6 +23,7 @@ export default function App() {
         <PostingPanel />
         <LogsPanel />
         <ApprovalModal />
+        <RunsPanel />
       </div>
     </ReactFlowProvider>
   );

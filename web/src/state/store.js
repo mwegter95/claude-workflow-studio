@@ -84,7 +84,10 @@ export const useStore = create((set, get) => ({
   resumable: false,
   sessionId: null,
   currentOverlayName: "default",
+  runsOpen: false,
 
+  setRunsOpen: (runsOpen) => set({ runsOpen }),
+  markRunLoaded: () => set({ runState: "finished", resumable: true }),
   setCurrentOverlayName: (currentOverlayName) => set({ currentOverlayName }),
   loadFromOverlay: (overlay, name) => {
     const safe = overlay && overlay.nodes ? overlay : { nodes: [], edges: [] };
