@@ -59,6 +59,10 @@ export async function mockNode(node, { emit, gate, signal, attempt }) {
 
   emit({ type: "log", channel: "thinking", nodeId: id, text: THINK[id] || `Working: ${node.label || id}.` });
   await sleep(320);
+  if (node.note) {
+    emit({ type: "log", channel: "text", nodeId: id, text: `Following extra instructions: ${node.note}` });
+    await sleep(220);
+  }
   emit({ type: "tool:use", nodeId: id, name: "Read", text: `Read inputs for ${node.label || id}` });
   await sleep(280);
 
@@ -78,13 +82,14 @@ export async function mockNode(node, { emit, gate, signal, attempt }) {
 
   let verdict = "pass";
   if (COND.has(node.kind)) {
+    const crit = node.note ? ` [criteria: ${node.note}]` : " [no criteria set; inventing a build/test check]";
     // Fail the first attempt to demonstrate a loop-back, then pass.
     verdict = attempt >= 2 ? "pass" : "fail";
     emit({
       type: "log",
       channel: "text",
       nodeId: id,
-      text: verdict === "pass" ? "All checks pass." : `Found an issue; routing back for a fix (attempt ${attempt}).`,
+      text: (verdict === "pass" ? "All checks pass." : `Found an issue; routing back for a fix (attempt ${attempt}).`) + crit,
     });
   } else {
     emit({ type: "log", channel: "result", nodeId: id, text: `wrote ${id}.out` });

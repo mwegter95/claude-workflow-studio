@@ -1,0 +1,27 @@
+{
+  "name": "with-demo-eval",
+  "description": "Same pipeline plus a Demo QA check right after Demo Builder: build + Playwright flow verification, with a fail loop-back to rebuild before spending tokens on media and the proposal.",
+  "nodes": [
+    { "id": "orchestrator", "kind": "orchestrator", "agent": "orchestrator", "label": "Orchestrator", "tools": ["Task", "Read", "Bash"], "model": "opus", "position": { "x": 460, "y": 40 } },
+    { "id": "intake", "kind": "agent", "agent": "intake", "label": "Intake", "tools": ["Read", "Write"], "model": "haiku", "position": { "x": 120, "y": 220 } },
+    { "id": "planner", "kind": "agent", "agent": "planner", "label": "Planner", "tools": ["Read", "Write"], "model": "inherit", "position": { "x": 460, "y": 220 } },
+    { "id": "researcher", "kind": "agent", "agent": "researcher", "label": "Researcher", "tools": ["Read", "Grep", "Glob", "WebSearch", "mcp__workspace__web_fetch", "Write"], "model": "sonnet", "position": { "x": 820, "y": 220 } },
+    { "id": "demo-builder", "kind": "agent", "agent": "demo-builder", "label": "Demo Builder", "tools": ["Read", "Write", "Edit", "Grep", "Glob", "Bash"], "model": "inherit", "position": { "x": 820, "y": 420 } },
+    { "id": "demo-qa", "kind": "eval", "label": "Demo QA", "tools": ["Read", "Bash"], "model": "sonnet", "note": "Verify the demo actually works: run `npm run build` in ../michaelwegter.com (it must pass), serve public/demos/<slug>/ and run the Playwright capture flows, and confirm they produce the expected outputs with no console errors. Fail if the build errors, the demo does not load, or any flow output is wrong.", "position": { "x": 820, "y": 600 } },
+    { "id": "media-capture", "kind": "agent", "agent": "media-capture", "label": "Media Capture", "tools": ["Bash", "Read", "Write"], "model": "haiku", "position": { "x": 460, "y": 600 } },
+    { "id": "proposal-writer", "kind": "agent", "agent": "proposal-writer", "label": "Proposal Writer", "tools": ["Read", "Write", "Bash", "Skill"], "model": "inherit", "position": { "x": 120, "y": 600 } },
+    { "id": "evaluator", "kind": "eval", "agent": "evaluator", "label": "Final Evaluator", "tools": ["Read", "Grep", "Bash", "Write"], "model": "sonnet", "note": "Score the whole package against rubric/proposal-rubric.md: every must-requirement addressed, demo link present in cover letter + deck, no em/en dashes, on-brand. Fail if any hard gate misses.", "position": { "x": 460, "y": 780 } }
+  ],
+  "edges": [
+    { "id": "e-orch-intake", "from": "orchestrator", "to": "intake" },
+    { "id": "e-intake-planner", "from": "intake", "to": "planner" },
+    { "id": "e-planner-research", "from": "planner", "to": "researcher" },
+    { "id": "e-research-build", "from": "researcher", "to": "demo-builder" },
+    { "id": "e-build-qa", "from": "demo-builder", "to": "demo-qa", "kind": "always" },
+    { "id": "e-qa-media", "from": "demo-qa", "to": "media-capture", "kind": "pass" },
+    { "id": "e-qa-rebuild", "from": "demo-qa", "to": "demo-builder", "kind": "fail" },
+    { "id": "e-media-writer", "from": "media-capture", "to": "proposal-writer" },
+    { "id": "e-writer-eval", "from": "proposal-writer", "to": "evaluator" },
+    { "id": "e-eval-pass-end", "from": "evaluator", "to": "proposal-writer", "kind": "fail" }
+  ]
+}

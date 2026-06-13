@@ -127,7 +127,7 @@ export const useStore = create((set, get) => ({
       position: { x: 200 + ((nodeSeq * 40) % 240), y: 160 + ((nodeSeq * 50) % 360) },
       data: {
         label,
-        agent: kind === "agent" ? "intake" : undefined,
+        agent: undefined,
         kind,
         tools: kind === "agent" ? ["Read", "Write"] : ["Read"],
         model: "inherit",
@@ -159,7 +159,7 @@ export const useStore = create((set, get) => ({
       position: pos,
       data: {
         label,
-        agent: kind === "agent" ? "intake" : undefined,
+        agent: undefined,
         kind,
         tools: kind === "agent" ? ["Read", "Write"] : ["Read"],
         model: "inherit",

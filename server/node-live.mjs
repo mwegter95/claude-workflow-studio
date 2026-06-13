@@ -53,15 +53,23 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
           : undefined;
     const isCond = COND.has(node.kind);
 
+    const note = (node.note || "").trim();
     const userPrompt = [
-      `You are the "${node.label || id}" step in a modular workflow graph.`,
+      `You are the "${node.label || id}" step in a modular workflow graph${node.agent ? ` (agent role: ${node.agent})` : ""}.`,
       inputs.length
         ? `Your upstream inputs are these files (read what you need):\n${inputs.map((p) => `- ${p}`).join("\n")}`
         : `There are no upstream input files; work from the request below.`,
       `The original request / posting:\n${prompt || "(none)"}`,
+      note && !isCond ? `Extra instructions for THIS step (set in the studio) — follow them: ${note}` : "",
       `Write your step's output to: ${outPath}`,
       isCond
-        ? `You are a CHECK node. Do your analysis, then end your output file with exactly one line: "VERDICT: pass" or "VERDICT: fail".`
+        ? [
+            `You are a CHECK node. Actually verify the upstream output(s) — run whatever tools you need (build, tests, scripts); do not assume.`,
+            note
+              ? `Your evaluation criteria (use these exactly):\n${note}`
+              : `No explicit criteria were given, so devise a rigorous check appropriate to this point in the workflow (for example: did "npm run build" pass, did tests run green, did the Playwright flows produce the expected outputs with no console errors). State what you checked.`,
+            `List any failures, then end your output file with exactly one line: "VERDICT: pass" or "VERDICT: fail".`,
+          ].join("\n")
         : "",
     ].filter(Boolean).join("\n\n");
 

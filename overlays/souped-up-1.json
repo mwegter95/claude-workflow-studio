@@ -1,0 +1,233 @@
+{
+  "name": "default",
+  "nodes": [
+    {
+      "id": "orchestrator",
+      "kind": "orchestrator",
+      "agent": "orchestrator",
+      "label": "Orchestrator",
+      "tools": [
+        "Task",
+        "Read",
+        "Bash"
+      ],
+      "model": "opus",
+      "position": {
+        "x": 460,
+        "y": 40
+      }
+    },
+    {
+      "id": "intake",
+      "kind": "agent",
+      "agent": "intake",
+      "label": "Intake",
+      "tools": [
+        "Read",
+        "Write"
+      ],
+      "model": "haiku",
+      "position": {
+        "x": 120,
+        "y": 240
+      }
+    },
+    {
+      "id": "planner",
+      "kind": "agent",
+      "agent": "planner",
+      "label": "Planner",
+      "tools": [
+        "Read",
+        "Write"
+      ],
+      "model": "inherit",
+      "position": {
+        "x": 460,
+        "y": 240
+      }
+    },
+    {
+      "id": "researcher",
+      "kind": "agent",
+      "agent": "researcher",
+      "label": "Researcher",
+      "tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "WebSearch",
+        "mcp__workspace__web_fetch",
+        "Write"
+      ],
+      "model": "sonnet",
+      "position": {
+        "x": 820,
+        "y": 240
+      }
+    },
+    {
+      "id": "demo-builder",
+      "kind": "agent",
+      "agent": "demo-builder",
+      "label": "Demo Builder",
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Grep",
+        "Glob",
+        "Bash"
+      ],
+      "model": "inherit",
+      "position": {
+        "x": 821.0210970464135,
+        "y": 504.92827004219384
+      }
+    },
+    {
+      "id": "media-capture",
+      "kind": "agent",
+      "agent": "media-capture",
+      "label": "Media Capture",
+      "tools": [
+        "Bash",
+        "Read",
+        "Write"
+      ],
+      "model": "haiku",
+      "position": {
+        "x": 460,
+        "y": 460
+      }
+    },
+    {
+      "id": "proposal-writer",
+      "kind": "agent",
+      "agent": "proposal-writer",
+      "label": "Proposal Writer",
+      "tools": [
+        "Read",
+        "Write",
+        "Bash",
+        "Skill"
+      ],
+      "model": "inherit",
+      "position": {
+        "x": 120,
+        "y": 460
+      }
+    },
+    {
+      "id": "evaluator",
+      "kind": "agent",
+      "agent": "evaluator",
+      "label": "Evaluator",
+      "tools": [
+        "Read",
+        "Grep",
+        "Bash",
+        "Write"
+      ],
+      "model": "sonnet",
+      "position": {
+        "x": 460,
+        "y": 680
+      }
+    },
+    {
+      "id": "eval-1",
+      "kind": "agent",
+      "agent": "planner",
+      "label": "Planner",
+      "tools": [
+        "Read",
+        "Write"
+      ],
+      "model": "inherit",
+      "note": "",
+      "position": {
+        "x": 818.9789029535865,
+        "y": 388.80168776371306
+      }
+    },
+    {
+      "id": "eval-4",
+      "kind": "eval",
+      "label": "Eval",
+      "tools": [
+        "Read",
+        "Write"
+      ],
+      "model": "inherit",
+      "note": "Do tests pass? Do plawright workflows get expected output?",
+      "position": {
+        "x": 820.2236286919832,
+        "y": 640.7341772151898
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-orch-intake",
+      "from": "orchestrator",
+      "to": "intake",
+      "kind": "always"
+    },
+    {
+      "id": "e-intake-planner",
+      "from": "intake",
+      "to": "planner",
+      "kind": "always"
+    },
+    {
+      "id": "e-planner-research",
+      "from": "planner",
+      "to": "researcher",
+      "kind": "always"
+    },
+    {
+      "id": "e-media-writer",
+      "from": "media-capture",
+      "to": "proposal-writer",
+      "kind": "always"
+    },
+    {
+      "id": "e-writer-eval",
+      "from": "proposal-writer",
+      "to": "evaluator",
+      "kind": "always"
+    },
+    {
+      "id": "e-eval-orch",
+      "from": "evaluator",
+      "to": "orchestrator",
+      "kind": "fail",
+      "label": "reflect / retry"
+    },
+    {
+      "id": "researcher-eval-1-2",
+      "from": "researcher",
+      "to": "eval-1",
+      "kind": "always"
+    },
+    {
+      "id": "eval-1-demo-builder-3",
+      "from": "eval-1",
+      "to": "demo-builder",
+      "kind": "always"
+    },
+    {
+      "id": "demo-builder-eval-4-5",
+      "from": "demo-builder",
+      "to": "eval-4",
+      "kind": "always"
+    },
+    {
+      "id": "eval-4-media-capture-6",
+      "from": "eval-4",
+      "to": "media-capture",
+      "kind": "always"
+    }
+  ]
+}

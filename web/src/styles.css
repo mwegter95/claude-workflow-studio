@@ -310,5 +310,16 @@ html, body, #root {
   display: flex; align-items: center; justify-content: center; opacity: 0.55; transition: opacity 0.15s, background 0.15s;
 }
 .edge-add:hover { opacity: 1; background: var(--accent); color: #121118; border-color: var(--accent); }
+.edge-menu {
+  position: absolute; top: 22px; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; gap: 2px; background: var(--bg-surface);
+  border: 1px solid var(--border-default); border-radius: 6px; padding: 4px; z-index: 60;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.edge-menu button {
+  font-family: var(--font-mono); font-size: 11px; text-align: left; padding: 4px 10px;
+  border: none; background: transparent; color: var(--text-primary); cursor: pointer; border-radius: 3px; white-space: nowrap;
+}
+.edge-menu button:hover { background: var(--bg-card-hover); color: var(--accent); }
 path.edge-active { stroke-dasharray: 6 4; animation: dashmove 0.6s linear infinite; }
 @keyframes dashmove { to { stroke-dashoffset: -10; } }
