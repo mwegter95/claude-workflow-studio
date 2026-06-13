@@ -1,6 +1,14 @@
 import { ReactFlow, Background, Controls, MiniMap } from "@xyflow/react";
 import { useStore } from "../state/store";
 import { nodeTypes } from "./nodeTypes";
+import WfEdge from "./CustomEdge";
+
+const edgeTypes = { wf: WfEdge };
+const ARROWS = [
+  ["wf-arrow-always", "#3a3848"],
+  ["wf-arrow-pass", "#6ed46a"],
+  ["wf-arrow-fail", "#e83828"],
+];
 
 export default function Canvas() {
   const nodes = useStore((s) => s.nodes);
@@ -9,18 +17,34 @@ export default function Canvas() {
   const onEdgesChange = useStore((s) => s.onEdgesChange);
   const onConnect = useStore((s) => s.onConnect);
   const setSelected = useStore((s) => s.setSelected);
+  const setSelectedEdge = useStore((s) => s.setSelectedEdge);
 
   return (
     <div className="canvas-wrap">
+      {/* Arrow markers (referenced by the custom edge via url(#id)) */}
+      <svg style={{ position: "absolute", width: 0, height: 0 }}>
+        <defs>
+          {ARROWS.map(([id, color]) => (
+            <marker key={id} id={id} markerWidth="12" markerHeight="12" refX="9" refY="5" orient="auto" markerUnits="strokeWidth">
+              <path d="M0,0 L10,5 L0,10 z" fill={color} />
+            </marker>
+          ))}
+        </defs>
+      </svg>
+
       <ReactFlow
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        defaultEdgeOptions={{ type: "wf" }}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         onNodeClick={(_, n) => setSelected(n.id)}
-        onPaneClick={() => setSelected(null)}
+        onEdgeClick={(_, e) => setSelectedEdge(e.id)}
+        onPaneClick={() => { setSelected(null); setSelectedEdge(null); }}
+        deleteKeyCode={null}
         panOnScroll
         selectionOnDrag
         panOnDrag={[1, 2]}

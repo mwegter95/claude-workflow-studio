@@ -280,3 +280,31 @@ html, body, #root {
   background: var(--bg-card); border: none; color: var(--text-primary);
   font-family: var(--font-mono); font-size: 12px; line-height: 1.55; padding: 10px; outline: none;
 }
+
+/* Step badge */
+.node-step {
+  position: absolute; top: -9px; left: -9px; width: 20px; height: 20px;
+  border-radius: 50%; background: var(--node-color, var(--accent)); color: #121118;
+  font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+}
+/* Check kinds read as inspection steps (dashed) */
+.node.eval, .node.reflection, .node.gate { border-style: dashed; }
+
+/* Toolbar palette */
+.palette { display: flex; gap: 6px; align-items: center; padding: 0 6px; border-left: 1px solid var(--border-default); border-right: 1px solid var(--border-default); }
+
+/* Edge controls */
+.edge-tools { position: absolute; display: flex; gap: 5px; align-items: center; pointer-events: all; }
+.edge-kind {
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase;
+  background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: 3px; padding: 0 5px;
+}
+.edge-add {
+  width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--border-active);
+  background: var(--bg-card); color: var(--text-primary); font-size: 13px; line-height: 1; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; opacity: 0.55; transition: opacity 0.15s, background 0.15s;
+}
+.edge-add:hover { opacity: 1; background: var(--accent); color: #121118; border-color: var(--accent); }
+path.edge-active { stroke-dasharray: 6 4; animation: dashmove 0.6s linear infinite; }
+@keyframes dashmove { to { stroke-dashoffset: -10; } }

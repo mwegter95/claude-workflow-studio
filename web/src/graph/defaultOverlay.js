@@ -26,7 +26,7 @@ export const defaultOverlay = {
   ],
 };
 
-// Per-node accent colors for the canvas.
+// Per-node accent colors for the canvas (known agents).
 export const NODE_COLORS = {
   orchestrator: "#e8b820",
   intake: "#3a8fcc",
@@ -37,3 +37,24 @@ export const NODE_COLORS = {
   "proposal-writer": "#e83828",
   evaluator: "#12b4c8",
 };
+
+// Color by node kind (for non-agent / new nodes).
+export const KIND_COLORS = {
+  input: "#3a8fcc",
+  orchestrator: "#e8b820",
+  agent: "#12b4c8",
+  eval: "#12b4c8",
+  reflection: "#e8b820",
+  gate: "#f0186e",
+  end: "#6ed46a",
+};
+
+export function colorFor(node) {
+  if (node.kind === "agent" || node.kind === "orchestrator") {
+    return NODE_COLORS[node.id] || KIND_COLORS[node.kind] || "#3a3848";
+  }
+  return KIND_COLORS[node.kind] || "#3a3848";
+}
+
+export const EDGE_COLORS = { always: "#3a3848", pass: "#6ed46a", fail: "#e83828" };
+
