@@ -13,9 +13,21 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import { PermissionGate } from "./permission.mjs";
-import { mergeOverlay } from "./overlay-merge.mjs";
-import { runMock } from "./mock-runner.mjs";
-import { runLive } from "./runner.mjs";
+import { loadBaseAgents } from "./overlay-merge.mjs";
+import { runGraph } from "./engine.mjs";
+import { mockNode } from "./node-mock.mjs";
+import { makeLiveNode } from "./node-live.mjs";
+
+function slugify(s) {
+  return String(s || "")
+    .replace(/^\/upwork-proposal/i, "")
+    .trim()
+    .split("\n")[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+}
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..");
@@ -100,21 +112,24 @@ async function startRun(overlay, prompt, resume) {
     return;
   }
   eventLog = []; // fresh buffer for this run
-  curRunMeta = { sessionId: resume || null, prompt, overlay, status: "running", startedAt: Date.now() };
-  persistLastRun(); // persist prompt+overlay up front so we can resume even if it dies
+  const slug = slugify(prompt) || "run-" + Date.now();
+  // Live writes real artifacts into the workflow's run dir; mock uses scratch.
+  const runDir = MOCK ? path.join(runsDir, "mock-" + slug) : path.join(workflowDir, "upwork-runs", slug);
+  try { mkdirSync(runDir, { recursive: true }); } catch {}
+
+  curRunMeta = { sessionId: resume || null, prompt, overlay, slug, runDir, status: "running", startedAt: Date.now() };
+  persistLastRun(); // persist up front so we can resume even if the run dies
+
   const abort = new AbortController();
   const gate = new PermissionGate({ emit: broadcast, baseDir: repoRoot });
   active = { gate, abort };
-  // Raw message trace for debugging attribution (runs/live-debug.jsonl).
-  const debugFile = path.join(runsDir, "live-debug.jsonl");
-  try { writeFileSync(debugFile, ""); } catch {}
-  const debug = (line) => { try { appendFileSync(debugFile, JSON.stringify(line) + "\n"); } catch {} };
+
+  const runNode = MOCK ? mockNode : makeLiveNode({ workflowDir, agentBodies: loadBaseAgents(workflowDir) });
+  // On resume, skip any node whose output file already exists.
+  const skip = resume && !MOCK ? (_node, outPath) => existsSync(outPath) : undefined;
+
   try {
-    if (MOCK) {
-      await runMock({ emit: broadcast, gate, overlay, signal: abort.signal });
-    } else {
-      await runLive({ emit: broadcast, gate, overlay, workflowDir, prompt, signal: abort.signal, mergeOverlay, resume, debug });
-    }
+    await runGraph({ overlay, emit: broadcast, gate, signal: abort.signal, runNode, prompt, runDir, skip });
   } catch (e) {
     broadcast({ type: "error", message: String(e?.message || e) });
     broadcast({ type: "run:finished", runId: "n/a", status: "error" });

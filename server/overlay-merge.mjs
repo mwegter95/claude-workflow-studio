@@ -26,7 +26,7 @@ function parseFrontmatter(md) {
   return { meta, body: m[2].trim() };
 }
 
-function loadBaseAgents(workflowDir) {
+export function loadBaseAgents(workflowDir) {
   const dir = path.join(workflowDir, ".claude", "agents");
   const agents = {};
   if (!existsSync(dir)) return agents;

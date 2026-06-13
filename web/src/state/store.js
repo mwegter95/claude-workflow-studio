@@ -187,7 +187,7 @@ export const useStore = create((set, get) => ({
           usageTotal: {
             input: s.usageTotal.input + (ev.input || 0),
             output: s.usageTotal.output + (ev.output || 0),
-            costUsd: s.usageTotal.costUsd,
+            costUsd: s.usageTotal.costUsd + (ev.costUsd || 0),
           },
         });
         get().patchNode(ev.nodeId, { tokens: next.input + next.output });

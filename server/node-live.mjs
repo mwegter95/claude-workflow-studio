@@ -1,0 +1,145 @@
+// node-live.mjs - runs one graph node as a focused Claude Agent SDK query.
+//
+// Because each node is its own query, attribution is exact: every log, tool
+// call, and token belongs to that node (no subagent guessing). The node's
+// .claude agent body becomes its system prompt; it is told its input files and
+// where to write its output. eval/gate/reflection nodes end their output with a
+// VERDICT line that drives conditional routing.
+
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { outPathFor } from "./engine.mjs";
+
+const COND = new Set(["eval", "gate", "reflection"]);
+const START = new Set(["input", "orchestrator", "start"]);
+
+function abortFrom(signal) {
+  const ac = new AbortController();
+  if (signal) signal.addEventListener("abort", () => ac.abort(), { once: true });
+  return ac;
+}
+
+export function makeLiveNode({ workflowDir, agentBodies }) {
+  let query;
+  return async function liveNode(node, { inputs, runDir, emit, gate, signal, prompt }) {
+    const id = node.id;
+    const outPath = outPathFor(id, runDir);
+
+    if (START.has(node.kind)) {
+      try { writeFileSync(outPath, prompt || ""); } catch {}
+      emit({ type: "log", channel: "system", nodeId: id, text: "Input ready." });
+      return { verdict: "pass", outPath };
+    }
+    if (node.kind === "end") {
+      emit({ type: "log", channel: "system", nodeId: id, text: "Reached end." });
+      return { verdict: "pass" };
+    }
+
+    if (!query) {
+      try {
+        ({ query } = await import("@anthropic-ai/claude-agent-sdk"));
+      } catch (e) {
+        emit({ type: "error", message: "Claude Agent SDK not installed. Run `npm install`, or use mock mode. (" + e.message + ")" });
+        return { verdict: "fail", error: true };
+      }
+    }
+
+    const base = agentBodies[node.agent] || {};
+    const agentBody = base.prompt || `You are the "${node.label || id}" step of a modular workflow.`;
+    const resolvedModel =
+      node.model && node.model !== "inherit" ? node.model
+        : base.model && base.model !== "inherit" ? base.model
+          : undefined;
+    const isCond = COND.has(node.kind);
+
+    const userPrompt = [
+      `You are the "${node.label || id}" step in a modular workflow graph.`,
+      inputs.length
+        ? `Your upstream inputs are these files (read what you need):\n${inputs.map((p) => `- ${p}`).join("\n")}`
+        : `There are no upstream input files; work from the request below.`,
+      `The original request / posting:\n${prompt || "(none)"}`,
+      `Write your step's output to: ${outPath}`,
+      isCond
+        ? `You are a CHECK node. Do your analysis, then end your output file with exactly one line: "VERDICT: pass" or "VERDICT: fail".`
+        : "",
+    ].filter(Boolean).join("\n\n");
+
+    const options = {
+      cwd: workflowDir,
+      settingSources: ["project"],
+      includePartialMessages: true,
+      canUseTool: gate.canUseTool,
+      ...(node.tools && node.tools.length ? { allowedTools: node.tools } : {}),
+      ...(resolvedModel ? { model: resolvedModel } : {}),
+      appendSystemPrompt: agentBody,
+      abortController: abortFrom(signal),
+    };
+
+    try {
+      const stream = query({ prompt: userPrompt, options });
+      for await (const msg of stream) {
+        if (signal?.aborted) break;
+        emitMsg(msg, id, emit);
+      }
+    } catch (e) {
+      emit({ type: "log", channel: "system", nodeId: id, text: "node query error: " + (e?.message || e) });
+      return { verdict: "fail", error: true, outPath };
+    }
+
+    // Ensure an output marker exists so resume can skip this node next time.
+    try { if (!existsSync(outPath)) writeFileSync(outPath, "(step completed)\n"); } catch {}
+
+    let verdict = "pass";
+    if (isCond && existsSync(outPath)) {
+      try {
+        const m = readFileSync(outPath, "utf8").match(/VERDICT:\s*(pass|fail)/i);
+        if (m) verdict = m[1].toLowerCase();
+      } catch {}
+    }
+    return { verdict, outPath };
+  };
+}
+
+// Map one SDK message to cockpit events, all attributed to this node.
+function emitMsg(msg, nodeId, emit) {
+  if (msg.type === "stream_event") {
+    const ev = msg.event;
+    if (ev?.type === "content_block_delta") {
+      const d = ev.delta || {};
+      if (d.type === "thinking_delta" && d.thinking) emit({ type: "log", channel: "thinking", nodeId, text: d.thinking });
+      else if (d.type === "text_delta" && d.text) emit({ type: "log", channel: "text", nodeId, text: d.text });
+    }
+    return;
+  }
+  if (msg.type === "assistant") {
+    for (const block of msg.message?.content || []) {
+      if (block.type === "tool_use") emit({ type: "tool:use", nodeId, toolId: block.id, name: block.name, input: block.input });
+      else if (block.type === "text" && block.text?.trim()) emit({ type: "log", channel: "text", nodeId, text: block.text });
+      else if (block.type === "thinking" && block.thinking?.trim()) emit({ type: "log", channel: "thinking", nodeId, text: block.thinking });
+    }
+    return;
+  }
+  if (msg.type === "user") {
+    for (const block of msg.message?.content || []) {
+      if (block.type === "tool_result") {
+        emit({ type: "tool:result", nodeId, toolId: block.tool_use_id, isError: !!block.is_error, preview: previewOf(block.content) });
+      }
+    }
+    return;
+  }
+  if (msg.type === "result") {
+    const us = msg.usage || {};
+    emit({
+      type: "usage",
+      nodeId,
+      input: us.input_tokens || 0,
+      output: us.output_tokens || 0,
+      costUsd: typeof msg.total_cost_usd === "number" ? msg.total_cost_usd : undefined,
+    });
+  }
+}
+
+function previewOf(content) {
+  if (typeof content === "string") return content.slice(0, 240);
+  if (Array.isArray(content)) return content.map((c) => (c?.text ? c.text : "")).join(" ").slice(0, 240);
+  return "";
+}

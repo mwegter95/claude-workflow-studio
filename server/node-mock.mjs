@@ -1,0 +1,80 @@
+// node-mock.mjs - a canned per-node runner for the engine. Emits the same events
+// a live node would, so the whole cockpit (highlight, logs, usage, approvals,
+// branching, loop-backs) is exercisable without any API calls.
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const COND = new Set(["eval", "gate", "reflection"]);
+const START = new Set(["input", "orchestrator", "start"]);
+
+const TOKENS = {
+  intake: { input: 4200, output: 900 },
+  planner: { input: 6100, output: 1400 },
+  researcher: { input: 9800, output: 2100 },
+  "demo-builder": { input: 18400, output: 6200 },
+  "media-capture": { input: 3100, output: 600 },
+  "proposal-writer": { input: 12600, output: 4800 },
+  evaluator: { input: 7400, output: 1500 },
+};
+
+const THINK = {
+  intake: "Pulling every explicit requirement out of the posting.",
+  planner: "Choosing the demo concept and the hero feature.",
+  researcher: "Gathering domain facts and the scaffold to clone.",
+  "demo-builder": "Scaffolding the demo, then wiring the hero feature.",
+  "media-capture": "Capturing the hero flow as stills + a short clip.",
+  "proposal-writer": "Drafting the cover letter, one-pager, and deck.",
+  evaluator: "Scoring the package against the rubric.",
+};
+
+export async function mockNode(node, { emit, gate, signal, attempt }) {
+  const id = node.id;
+  if (signal?.aborted) return { verdict: "pass" };
+
+  if (START.has(node.kind)) {
+    emit({ type: "log", channel: "system", nodeId: id, text: "Input ready; handing the posting downstream." });
+    await sleep(250);
+    return { verdict: "pass" };
+  }
+  if (node.kind === "end") {
+    emit({ type: "log", channel: "system", nodeId: id, text: "Reached end." });
+    return { verdict: "pass" };
+  }
+
+  emit({ type: "log", channel: "thinking", nodeId: id, text: THINK[id] || `Working: ${node.label || id}.` });
+  await sleep(320);
+  emit({ type: "tool:use", nodeId: id, name: "Read", text: `Read inputs for ${node.label || id}` });
+  await sleep(280);
+
+  // The demo builder attempts a flagged action -> approval gate round-trip.
+  if (id === "demo-builder") {
+    emit({ type: "log", channel: "system", nodeId: id, text: "Requesting approval for a flagged action." });
+    const res = await gate.canUseTool("Bash", { command: 'sqlite3 ../mw-backend/data/mw.db "DELETE FROM bookings"' }, { signal });
+    const allowed = res.behavior === "allow";
+    emit({
+      type: "log",
+      channel: allowed ? "result" : "text",
+      nodeId: id,
+      text: allowed ? "cleared sample bookings, reseeded demo slots" : "approval denied; using in-memory mock data",
+    });
+    await sleep(280);
+  }
+
+  let verdict = "pass";
+  if (COND.has(node.kind)) {
+    // Fail the first attempt to demonstrate a loop-back, then pass.
+    verdict = attempt >= 2 ? "pass" : "fail";
+    emit({
+      type: "log",
+      channel: "text",
+      nodeId: id,
+      text: verdict === "pass" ? "All checks pass." : `Found an issue; routing back for a fix (attempt ${attempt}).`,
+    });
+  } else {
+    emit({ type: "log", channel: "result", nodeId: id, text: `wrote ${id}.out` });
+  }
+
+  const u = TOKENS[id] || { input: 2000 + ((id.length * 137) % 4000), output: 500 + ((id.length * 91) % 1500) };
+  emit({ type: "usage", nodeId: id, input: u.input, output: u.output });
+  await sleep(220);
+  return { verdict };
+}
