@@ -1,0 +1,29 @@
+{
+  "name": "with-deploy",
+  "description": "Pipeline with a live deploy + deploy-test before media capture. Demo Builder (frontend + mw-backend if needed) -> Deploy (push both, verify live) -> Deploy Test (Playwright login + multi-step flows on the LIVE site, fail loops back to rebuild) -> Media Capture -> Proposal -> Evaluator.",
+  "nodes": [
+    { "id": "orchestrator", "kind": "orchestrator", "agent": "orchestrator", "label": "Orchestrator", "tools": ["Read", "Bash"], "model": "opus", "position": { "x": 460, "y": 20 } },
+    { "id": "intake", "kind": "agent", "agent": "intake", "label": "Intake", "tools": ["Read", "Write"], "model": "haiku", "position": { "x": 120, "y": 180 } },
+    { "id": "planner", "kind": "agent", "agent": "planner", "label": "Planner", "tools": ["Read", "Write"], "model": "inherit", "position": { "x": 460, "y": 180 } },
+    { "id": "researcher", "kind": "agent", "agent": "researcher", "label": "Researcher", "tools": ["Read", "Grep", "Glob", "WebSearch", "mcp__workspace__web_fetch", "Write"], "model": "sonnet", "position": { "x": 820, "y": 180 } },
+    { "id": "demo-builder", "kind": "agent", "agent": "demo-builder", "label": "Demo Builder", "tools": ["Read", "Write", "Edit", "Grep", "Glob", "Bash"], "model": "inherit", "position": { "x": 820, "y": 360 } },
+    { "id": "deploy", "kind": "agent", "agent": "deploy", "label": "Deploy", "tools": ["Read", "Bash"], "model": "inherit", "position": { "x": 820, "y": 540 } },
+    { "id": "deploy-test", "kind": "eval", "agent": "deploy-test", "label": "Deploy Test", "tools": ["Read", "Bash"], "model": "sonnet", "note": "Test the LIVE deployment with Playwright: load michaelwegter.com/work-samples/<slug>, run the hero flow, log in if there is auth and run a multi-step workflow, and confirm api.michaelwegter.com returns expected data. Fail if anything errors or output is wrong.", "position": { "x": 820, "y": 720 } },
+    { "id": "media-capture", "kind": "agent", "agent": "media-capture", "label": "Media Capture", "tools": ["Bash", "Read", "Write"], "model": "haiku", "position": { "x": 460, "y": 720 } },
+    { "id": "proposal-writer", "kind": "agent", "agent": "proposal-writer", "label": "Proposal Writer", "tools": ["Read", "Write", "Bash", "Skill"], "model": "inherit", "position": { "x": 120, "y": 720 } },
+    { "id": "evaluator", "kind": "eval", "agent": "evaluator", "label": "Final Evaluator", "tools": ["Read", "Grep", "Bash", "Write"], "model": "sonnet", "note": "Score the whole package against rubric/proposal-rubric.md: every must-requirement addressed, demo link present in cover letter + deck, no em/en dashes, on-brand. Fail routes back to the writer.", "position": { "x": 460, "y": 900 } }
+  ],
+  "edges": [
+    { "id": "e-orch-intake", "from": "orchestrator", "to": "intake" },
+    { "id": "e-intake-planner", "from": "intake", "to": "planner" },
+    { "id": "e-planner-research", "from": "planner", "to": "researcher" },
+    { "id": "e-research-build", "from": "researcher", "to": "demo-builder" },
+    { "id": "e-build-deploy", "from": "demo-builder", "to": "deploy", "kind": "always" },
+    { "id": "e-deploy-test", "from": "deploy", "to": "deploy-test", "kind": "always" },
+    { "id": "e-test-media", "from": "deploy-test", "to": "media-capture", "kind": "pass" },
+    { "id": "e-test-rebuild", "from": "deploy-test", "to": "demo-builder", "kind": "fail" },
+    { "id": "e-media-writer", "from": "media-capture", "to": "proposal-writer" },
+    { "id": "e-writer-eval", "from": "proposal-writer", "to": "evaluator" },
+    { "id": "e-eval-rewrite", "from": "evaluator", "to": "proposal-writer", "kind": "fail" }
+  ]
+}
