@@ -5,6 +5,7 @@ import { autoLayout, computeSteps } from "../graph/layout";
 
 let logSeq = 0;
 let nodeSeq = 0;
+const LOG_CAP = 5000; // how many log rows to keep (was 500)
 
 function toFlowNodes(overlay) {
   return overlay.nodes.map((n) => ({
@@ -300,7 +301,7 @@ export const useStore = create((set, get) => ({
 
   _pushLog: ({ channel, nodeId, text, ...extra }) =>
     set((st) => ({
-      logs: [...st.logs.slice(-499), { id: ++logSeq, ts: Date.now(), channel, nodeId: nodeId || "-", text: text || "", ...extra }],
+      logs: [...st.logs.slice(-(LOG_CAP - 1)), { id: ++logSeq, ts: Date.now(), channel, nodeId: nodeId || "-", text: text || "", ...extra }],
     })),
 
   _flashEdge: (from, to) => {

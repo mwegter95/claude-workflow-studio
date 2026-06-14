@@ -62,6 +62,7 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
       `The original request / posting:\n${prompt || "(none)"}`,
       note && !isCond ? `Extra instructions for THIS step (set in the studio) — follow them: ${note}` : "",
       `Write your step's output to: ${outPath}`,
+      `Do ONLY this step. Do not perform other steps of the pipeline, and do not spawn subagents or use the Task/Agent tool — a separate workflow engine runs the next step after you. When your output file is written, stop.`,
       isCond
         ? [
             `You are a CHECK node. Actually verify the upstream output(s) — run whatever tools you need (build, tests, scripts); do not assume.`,
@@ -73,12 +74,16 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
         : "",
     ].filter(Boolean).join("\n\n");
 
+    // Each node runs exactly one step. The engine is the only dispatcher, so a
+    // node must never spawn subagents (strip Task/Agent). Always allow Read/Write
+    // so the node can read inputs and write its output.
+    const toolset = Array.from(new Set(["Read", "Write", ...(node.tools || [])])).filter((t) => t !== "Task" && t !== "Agent");
     const options = {
       cwd: workflowDir,
       settingSources: ["project"],
       includePartialMessages: true,
       canUseTool: gate.canUseTool,
-      ...(node.tools && node.tools.length ? { allowedTools: node.tools } : {}),
+      allowedTools: toolset,
       ...(resolvedModel ? { model: resolvedModel } : {}),
       appendSystemPrompt: agentBody,
       abortController: abortFrom(signal),
