@@ -70,7 +70,7 @@ const init = (() => {
 })();
 
 export const useStore = create((set, get) => ({
-  mode: "mock",
+  mode: "live",
   runState: "idle",
   nodes: init.nodes,
   edges: init.edges,
@@ -99,6 +99,7 @@ export const useStore = create((set, get) => ({
   setPrompt: (prompt) => set({ prompt }),
   setPosting: (posting) => set({ posting }),
   setMode: (mode) => set({ mode }),
+  toggleMode: () => set((s) => ({ mode: s.mode === "mock" ? "live" : "mock" })),
 
   onNodesChange: (changes) => set({ nodes: applyNodeChanges(changes, get().nodes) }),
   onEdgesChange: (changes) => set({ edges: applyEdgeChanges(changes, get().edges) }),

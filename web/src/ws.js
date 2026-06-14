@@ -50,9 +50,9 @@ export function wsSend(obj) {
 }
 
 export function startRun() {
-  const { prompt, posting, toOverlay } = useStore.getState();
+  const { prompt, posting, toOverlay, mode } = useStore.getState();
   const full = posting && posting.trim() ? `${prompt}\n\n${posting.trim()}` : prompt;
-  wsSend({ type: "run:start", prompt: full, overlay: toOverlay() });
+  wsSend({ type: "run:start", prompt: full, overlay: toOverlay(), mock: mode === "mock" });
 }
 
 export function stopRun() {
@@ -66,8 +66,8 @@ export function loadRun(slug) {
 export function resumeRun() {
   // Reuse the saved session; send the current overlay so any model/tool tweaks
   // (e.g. switching to a cheaper model to finish) apply on resume.
-  const { toOverlay } = useStore.getState();
-  wsSend({ type: "run:resume", overlay: toOverlay() });
+  const { toOverlay, mode } = useStore.getState();
+  wsSend({ type: "run:resume", overlay: toOverlay(), mock: mode === "mock" });
 }
 
 export function decideApproval(approvalId, decision, note) {

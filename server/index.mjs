@@ -152,22 +152,23 @@ function broadcast(obj) {
   for (const ws of sockets) if (ws.readyState === ws.OPEN) ws.send(data);
 }
 
-async function startRun(overlay, prompt, resume, runDirOverride) {
+async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK) {
   if (active) {
     broadcast({ type: "error", message: "A run is already in progress." });
     return;
   }
+  const useMock = !!mock; // per-run choice (UI toggle); env only sets the default
   eventLog = []; // fresh buffer for this run
   const slug = resume && lastRun?.slug ? lastRun.slug : slugify(prompt) || "proposal-run";
   // Live writes real artifacts into the workflow's run dir; mock uses scratch.
-  const runDir = runDirOverride || (MOCK ? path.join(runsDir, "mock-" + slug) : path.join(workflowDir, "upwork-runs", slug));
+  const runDir = runDirOverride || (useMock ? path.join(runsDir, "mock-" + slug) : path.join(workflowDir, "upwork-runs", slug));
   try { mkdirSync(runDir, { recursive: true }); } catch {}
 
   // Per-run record (manifest + appended events) for Load run / resume.
   const dir = recDirFor(slug);
   try { mkdirSync(dir, { recursive: true }); } catch {}
   const manifest = {
-    slug, prompt, overlay, mode: MOCK ? "mock" : "live", runDir,
+    slug, prompt, overlay, mode: useMock ? "mock" : "live", runDir,
     status: "running", startedAt: Date.now(), finishedAt: null,
     sessionId: typeof resume === "string" ? resume : null,
   };
@@ -182,9 +183,9 @@ async function startRun(overlay, prompt, resume, runDirOverride) {
   const gate = new PermissionGate({ emit: broadcast, baseDir: repoRoot });
   active = { gate, abort };
 
-  const runNode = MOCK ? mockNode : makeLiveNode({ workflowDir, agentBodies: loadBaseAgents(workflowDir) });
+  const runNode = useMock ? mockNode : makeLiveNode({ workflowDir, agentBodies: loadBaseAgents(workflowDir) });
   // On resume, skip any node whose output file already exists.
-  const skip = resume && !MOCK ? (_node, outPath) => existsSync(outPath) : undefined;
+  const skip = resume && !useMock ? (_node, outPath) => existsSync(outPath) : undefined;
 
   try {
     await runGraph({ overlay, emit: broadcast, gate, signal: abort.signal, runNode, prompt, runDir, skip });
@@ -222,7 +223,7 @@ wss.on("connection", (ws) => {
     if (msg.type === "run:start") {
       const overlay = msg.overlay || loadDefaultOverlay();
       const prompt = msg.prompt || "/upwork-proposal";
-      startRun(overlay, prompt); // not awaited: the run outlives this socket
+      startRun(overlay, prompt, undefined, undefined, typeof msg.mock === "boolean" ? msg.mock : MOCK);
     } else if (msg.type === "run:resume") {
       if (active) return;
       if (!lastRun) {
@@ -233,7 +234,8 @@ wss.on("connection", (ws) => {
         msg.overlay || lastRun.overlay || loadDefaultOverlay(),
         msg.prompt || lastRun.prompt || "/upwork-proposal",
         true,
-        lastRun.runDir
+        lastRun.runDir,
+        typeof msg.mock === "boolean" ? msg.mock : lastRun.mode === "mock"
       );
     } else if (msg.type === "run:load") {
       const slug = sanitize(msg.slug || "");

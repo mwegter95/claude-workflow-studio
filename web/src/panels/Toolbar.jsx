@@ -19,6 +19,7 @@ export default function Toolbar() {
   const usage = useStore((s) => s.usageTotal);
   const resumable = useStore((s) => s.resumable);
   const setRunsOpen = useStore((s) => s.setRunsOpen);
+  const toggleMode = useStore((s) => s.toggleMode);
   const nodes = useStore((s) => s.nodes);
   const mainModel = nodes.find((n) => n.data.kind === "orchestrator")?.data.model || "inherit";
   const running = runState === "running";
@@ -66,7 +67,14 @@ export default function Toolbar() {
   return (
     <div className="toolbar">
       <span className="brand">Claude Workflow Studio<span className="dot">.</span></span>
-      <span className={`mode ${mode}`}>{mode}</span>
+      <button
+        className={`mode mode-toggle ${mode}`}
+        onClick={toggleMode}
+        disabled={running}
+        title="Click to switch runs between live (calls Claude) and mock (canned, no API)."
+      >
+        {mode}
+      </button>
       <span className="mode" title="Main model — set on the Orchestrator/start node; inherit agents follow it.">
         model: {mainModel === "inherit" ? "default" : mainModel}
       </span>

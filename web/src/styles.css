@@ -84,6 +84,9 @@ html, body, #root {
 }
 .toolbar .mode.mock { color: var(--cyan); border-color: var(--cyan); }
 .toolbar .mode.live { color: var(--green); border-color: var(--green); }
+.toolbar .mode-toggle { cursor: pointer; }
+.toolbar .mode-toggle:hover:not(:disabled) { background: var(--bg-card-hover); }
+.toolbar .mode-toggle:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .btn {
   font-family: var(--font-mono);
