@@ -296,6 +296,7 @@ html, body, #root {
 
 /* Toolbar palette */
 .palette { display: flex; gap: 6px; align-items: center; padding: 0 6px; border-left: 1px solid var(--border-default); border-right: 1px solid var(--border-default); }
+.api-warn { font-family: var(--font-mono); font-size: 10px; color: var(--red); padding: 0 4px; }
 .layout-select {
   background: var(--bg-card); border: 1px solid var(--border-default); color: var(--text-primary);
   font-family: var(--font-mono); font-size: 11px; padding: 6px 8px; border-radius: 4px; max-width: 150px;

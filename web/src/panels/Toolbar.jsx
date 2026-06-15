@@ -25,8 +25,12 @@ export default function Toolbar() {
   const running = runState === "running";
 
   const helloCount = useStore((s) => s.helloCount);
+  const [overlaysOk, setOverlaysOk] = useState(true);
   const refreshOverlays = () =>
-    fetch("/api/overlays").then((r) => r.json()).then((d) => setOverlays(d.overlays || ["default"])).catch(() => {});
+    fetch("/api/overlays")
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status))))
+      .then((d) => { setOverlays(d.overlays || ["default"]); setOverlaysOk(true); })
+      .catch((e) => { console.warn("layout list fetch failed:", e); setOverlaysOk(false); });
 
   // Refetch on mount and whenever the backend (re)connects, so the list is never
   // stuck at the fallback if the page loaded before the server was ready.
@@ -103,6 +107,8 @@ export default function Toolbar() {
           {!overlays.includes(currentOverlayName) && <option value="">{currentOverlayName}*</option>}
           {overlays.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
+        <button className="btn ghost" onClick={refreshOverlays} title="Reload the saved-layout list">↻</button>
+        {!overlaysOk && <span className="api-warn" title="Could not reach /api/overlays — is the backend running and current?">backend?</span>}
         <button className="btn ghost" onClick={save} disabled={running}>{saveMsg || "Save"}</button>
         <button className="btn ghost" onClick={saveAs} disabled={running} title="Save as a new named layout">Save as</button>
       </div>
