@@ -85,6 +85,7 @@ export const useStore = create((set, get) => ({
   resumable: false,
   sessionId: null,
   currentOverlayName: "default",
+  helloCount: 0,
   runsOpen: false,
 
   setRunsOpen: (runsOpen) => set({ runsOpen }),
@@ -222,7 +223,7 @@ export const useStore = create((set, get) => ({
     const s = get();
     switch (ev.type) {
       case "hello":
-        set({ mode: ev.mode, resumable: !!ev.resumable });
+        set({ mode: ev.mode, resumable: !!ev.resumable, helloCount: s.helloCount + 1 });
         break;
       case "run:meta":
         set({ sessionId: ev.sessionId || s.sessionId, resumable: true });

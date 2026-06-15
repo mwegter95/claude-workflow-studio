@@ -24,10 +24,13 @@ export default function Toolbar() {
   const mainModel = nodes.find((n) => n.data.kind === "orchestrator")?.data.model || "inherit";
   const running = runState === "running";
 
+  const helloCount = useStore((s) => s.helloCount);
   const refreshOverlays = () =>
     fetch("/api/overlays").then((r) => r.json()).then((d) => setOverlays(d.overlays || ["default"])).catch(() => {});
 
-  useEffect(() => { refreshOverlays(); }, []);
+  // Refetch on mount and whenever the backend (re)connects, so the list is never
+  // stuck at the fallback if the page loaded before the server was ready.
+  useEffect(() => { refreshOverlays(); }, [helloCount]);
 
   const flash = (m) => { setSaveMsg(m); setTimeout(() => setSaveMsg(""), 1600); };
 
@@ -93,6 +96,8 @@ export default function Toolbar() {
           className="layout-select"
           value={overlays.includes(currentOverlayName) ? currentOverlayName : ""}
           onChange={(e) => loadLayout(e.target.value)}
+          onFocus={refreshOverlays}
+          onMouseDown={refreshOverlays}
           disabled={running}
         >
           {!overlays.includes(currentOverlayName) && <option value="">{currentOverlayName}*</option>}
