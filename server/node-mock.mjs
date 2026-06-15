@@ -3,7 +3,7 @@
 // branching, loop-backs) is exercisable without any API calls.
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const COND = new Set(["eval", "gate", "reflection"]);
+const COND = new Set(["eval", "gate", "reflection", "supervisor"]);
 const START = new Set(["input", "start"]);
 
 const TOKENS = {
@@ -28,7 +28,7 @@ const THINK = {
   evaluator: "Scoring the package against the rubric.",
 };
 
-export async function mockNode(node, { emit, gate, signal, attempt }) {
+export async function mockNode(node, { emit, gate, signal, attempt, featureLevel, injectedNote }) {
   const id = node.id;
   if (signal?.aborted) return { verdict: "pass" };
 
@@ -45,6 +45,7 @@ export async function mockNode(node, { emit, gate, signal, attempt }) {
   // Orchestrator does real startup planning before intake.
   if (node.kind === "orchestrator") {
     emit({ type: "log", channel: "thinking", nodeId: id, text: THINK.orchestrator });
+    emit({ type: "log", channel: "system", nodeId: id, text: `Target feature richness: ${featureLevel ?? 7}/10.` });
     await sleep(450);
     emit({ type: "tool:use", nodeId: id, name: "Bash", text: "Bash: scaffold the run directory" });
     await sleep(380);
@@ -62,6 +63,10 @@ export async function mockNode(node, { emit, gate, signal, attempt }) {
   if (node.note) {
     emit({ type: "log", channel: "text", nodeId: id, text: `Following extra instructions: ${node.note}` });
     await sleep(220);
+  }
+  if (injectedNote) {
+    emit({ type: "log", channel: "text", nodeId: id, text: `Incorporating CEO redirect note: ${injectedNote}` });
+    await sleep(200);
   }
   emit({ type: "tool:use", nodeId: id, name: "Read", text: `Read inputs for ${node.label || id}` });
   await sleep(280);
@@ -82,6 +87,14 @@ export async function mockNode(node, { emit, gate, signal, attempt }) {
 
   let verdict = "pass";
   if (COND.has(node.kind)) {
+    // CEO/supervisor can detour to an earlier step (mockRedirect drives this in mock).
+    if (node.kind === "supervisor" && node.mockRedirect && attempt === 1) {
+      emit({ type: "log", channel: "text", nodeId: id, text: `CEO: redirecting to "${node.mockRedirect}" to raise quality for level ${featureLevel ?? "?"}/10, then resuming.` });
+      const uu = TOKENS[id] || { input: 3200, output: 900 };
+      emit({ type: "usage", nodeId: id, input: uu.input, output: uu.output });
+      await sleep(220);
+      return { verdict: "fail", redirect: node.mockRedirect, note: `Raise quality/feature-richness to ${featureLevel ?? "?"}/10.` };
+    }
     const crit = node.note ? ` [criteria: ${node.note}]` : " [no criteria set; inventing a build/test check]";
     // Fail the first attempt to demonstrate a loop-back, then pass.
     verdict = attempt >= 2 ? "pass" : "fail";

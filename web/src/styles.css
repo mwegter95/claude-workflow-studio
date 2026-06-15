@@ -87,6 +87,9 @@ html, body, #root {
 .toolbar .mode-toggle { cursor: pointer; }
 .toolbar .mode-toggle:hover:not(:disabled) { background: var(--bg-card-hover); }
 .toolbar .mode-toggle:disabled { opacity: 0.6; cursor: not-allowed; }
+.toolbar .feature { display: flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
+.toolbar .feature input[type="range"] { width: 90px; accent-color: var(--accent); cursor: pointer; }
+.toolbar .feature b { color: var(--accent); min-width: 14px; text-align: center; }
 
 .btn {
   font-family: var(--font-mono);

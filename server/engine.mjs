@@ -4,7 +4,7 @@
 // eval/gate/reflection nodes, and bounded loop-backs (retries). Emits the same
 // cockpit event protocol the UI already consumes.
 
-const COND_KINDS = new Set(["eval", "gate", "reflection"]);
+const COND_KINDS = new Set(["eval", "gate", "reflection", "supervisor"]);
 const START_KINDS = new Set(["input", "orchestrator", "start"]);
 
 function edgeKind(e) {
@@ -57,7 +57,7 @@ export function outPathFor(id, runDir) {
   return `${runDir}/${id}.out`;
 }
 
-export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, runDir, maxIterations = 3, skip }) {
+export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, runDir, maxIterations = 3, skip, featureLevel }) {
   const shouldSkip = typeof skip === "function" ? skip : () => false;
   const runId = "run-" + Date.now();
   emit({ type: "run:started", runId });
@@ -80,6 +80,8 @@ export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, r
   const iter = new Map();
   const completed = new Set();
   const active = new Set(starts.length ? starts : ids.slice(0, 1));
+  const injectedNotes = new Map(); // nodeId -> extra direction for its next run (from a CEO redirect)
+  const detourReturn = new Map();  // detour target nodeId -> where to resume after it (the supervisor's continuation)
 
   function clearForwardFrom(id) {
     const stack = [id];
@@ -110,9 +112,8 @@ export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, r
       iter.set(candidate, attempt);
       emit({ type: "node:enter", nodeId: candidate, label: node.label || candidate });
 
-      const route = (verdict, isError) => {
-        completed.add(candidate);
-        emit({ type: "node:exit", nodeId: candidate, status: isError ? "error" : "ok" });
+      // Follow this node's outgoing edges for a given verdict (normal routing).
+      const followForward = (verdict) => {
         for (const e of out(candidate)) {
           if (!shouldTake(e, verdict, isBack(e), node.kind)) continue;
           emit({ type: "edge:active", from: e.from, to: e.to });
@@ -129,23 +130,61 @@ export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, r
         }
       };
 
+      // After a node finishes: if it ran as a detour target, resume at the caller's
+      // continuation (ignore its own edges); otherwise route normally.
+      const resumeAfter = () => {
+        if (detourReturn.has(candidate)) {
+          const targets = detourReturn.get(candidate);
+          detourReturn.delete(candidate);
+          for (const t of targets) { emit({ type: "edge:active", from: candidate, to: t }); active.add(t); }
+          return true;
+        }
+        return false;
+      };
+
       // Resume: if this node's output already exists, skip running it.
       if (attempt === 1 && shouldSkip(node, outPathFor(candidate, runDir))) {
         emit({ type: "log", channel: "system", nodeId: candidate, text: "skipped (output already exists)" });
-        route("pass", false);
+        completed.add(candidate);
+        emit({ type: "node:exit", nodeId: candidate, status: "ok" });
+        if (!resumeAfter()) followForward("pass");
         continue;
       }
 
       let result = { verdict: "pass" };
       try {
         const inputs = forwardIns(candidate).map((e) => outPathFor(e.from, runDir));
-        result = (await runNode(node, { inputs, runDir, emit, gate, signal, prompt, attempt })) || { verdict: "pass" };
+        const injectedNote = injectedNotes.get(candidate);
+        injectedNotes.delete(candidate);
+        result = (await runNode(node, { inputs, runDir, emit, gate, signal, prompt, attempt, featureLevel, injectedNote, nodeIds: ids })) || { verdict: "pass" };
       } catch (e) {
         emit({ type: "log", channel: "system", nodeId: candidate, text: "node error: " + (e?.message || e) });
         result = { verdict: "fail", error: true };
       }
       if (signal?.aborted) break;
-      route(result.verdict || "pass", !!result.error);
+
+      completed.add(candidate);
+      emit({ type: "node:exit", nodeId: candidate, status: result.error ? "error" : "ok" });
+
+      // 1. If this node ran as a detour target, resume at the supervisor's continuation.
+      if (resumeAfter()) continue;
+
+      // 2. Redirect (detour): a supervisor re-triggers any node out of order with a new
+      //    direction; run just that node, then resume here (the supervisor's forward path).
+      const redir = result.redirect;
+      if (redir && nodes.has(redir) && redir !== candidate && (iter.get(redir) || 0) < maxIterations) {
+        const returnTargets = out(candidate).filter((e) => !isBack(e)).map((e) => e.to);
+        detourReturn.set(redir, returnTargets);
+        if (result.note) injectedNotes.set(redir, result.note);
+        completed.delete(redir);
+        emit({ type: "edge:active", from: candidate, to: redir });
+        emit({ type: "log", channel: "system", nodeId: candidate, text: `CEO detour: re-running "${redir}" with new direction, then resuming.` });
+        active.add(redir);
+        continue;
+      }
+
+      // 3. Normal pass / fail routing.
+      followForward(result.verdict || "pass");
     }
     emit({ type: "run:finished", runId, status: signal?.aborted ? "aborted" : "completed" });
   } catch (e) {

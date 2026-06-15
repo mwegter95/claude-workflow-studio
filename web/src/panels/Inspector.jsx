@@ -5,7 +5,7 @@ const TOOL_PALETTE = [
   "WebSearch", "mcp__workspace__web_fetch", "Task", "Skill", "NotebookEdit",
 ];
 const MODELS = ["inherit", "opus", "sonnet", "haiku"];
-const KINDS = ["agent", "eval", "reflection", "gate", "input", "end"];
+const KINDS = ["agent", "eval", "reflection", "gate", "supervisor", "input", "end"];
 const KNOWN_AGENTS = ["intake", "planner", "researcher", "demo-builder", "media-capture", "proposal-writer", "evaluator", "orchestrator"];
 const EDGE_KINDS = ["always", "pass", "fail"];
 
@@ -50,7 +50,7 @@ export default function Inspector() {
   if (!node) return null;
   const d = node.data;
   const isAgent = d.kind === "agent" || d.kind === "orchestrator";
-  const isCheck = d.kind === "eval" || d.kind === "reflection" || d.kind === "gate";
+  const isCheck = d.kind === "eval" || d.kind === "reflection" || d.kind === "gate" || d.kind === "supervisor";
 
   const toggleTool = (t) => {
     const has = (d.tools || []).includes(t);

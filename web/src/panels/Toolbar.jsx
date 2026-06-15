@@ -20,6 +20,8 @@ export default function Toolbar() {
   const resumable = useStore((s) => s.resumable);
   const setRunsOpen = useStore((s) => s.setRunsOpen);
   const toggleMode = useStore((s) => s.toggleMode);
+  const featureLevel = useStore((s) => s.featureLevel);
+  const setFeatureLevel = useStore((s) => s.setFeatureLevel);
   const nodes = useStore((s) => s.nodes);
   const mainModel = nodes.find((n) => n.data.kind === "orchestrator")?.data.model || "inherit";
   const running = runState === "running";
@@ -84,6 +86,12 @@ export default function Toolbar() {
       </button>
       <span className="mode" title="Main model — set on the Orchestrator/start node; inherit agents follow it.">
         model: {mainModel === "inherit" ? "default" : mainModel}
+      </span>
+      <span className="feature" title="How feature-rich / fully functional the app should be. 1 = minimal prototype, 10 = full production-quality app. Sent to every step.">
+        feat
+        <input type="range" min="1" max="10" value={featureLevel} disabled={running}
+               onChange={(e) => setFeatureLevel(Number(e.target.value))} />
+        <b>{featureLevel}</b>
       </span>
       <input className="prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="/upwork-proposal" />
 

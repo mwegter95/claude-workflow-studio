@@ -8,6 +8,7 @@ const KIND_LABEL = {
   eval: "eval · check",
   reflection: "reflection · check",
   gate: "gate · check",
+  supervisor: "CEO · supervisor",
   end: "end",
 };
 
@@ -25,7 +26,7 @@ function ToolList({ tools }) {
 function WfNode({ data, selected }) {
   const k = data.kind;
   const isAgent = k === "agent" || k === "orchestrator";
-  const isCheck = k === "eval" || k === "reflection" || k === "gate";
+  const isCheck = k === "eval" || k === "reflection" || k === "gate" || k === "supervisor";
   const cls = ["node", k, data.runState, selected ? "selected" : ""].filter(Boolean).join(" ");
 
   return (

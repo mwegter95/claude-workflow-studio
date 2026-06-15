@@ -1,0 +1,30 @@
+{
+  "name": "with-ceo",
+  "description": "Multi-agent with a CEO supervisor partnering the Planner and Demo Builder (back-and-forth loops), plus a final review. Each CEO can pass, loop its partner, or REDIRECT an earlier step out of order then resume. Crank the feature slider for more fully functional apps.",
+  "nodes": [
+    { "id": "orchestrator", "kind": "orchestrator", "agent": "orchestrator", "label": "Orchestrator", "tools": ["Read", "Bash"], "model": "opus", "position": { "x": 460, "y": 20 } },
+    { "id": "intake", "kind": "agent", "agent": "intake", "label": "Intake", "tools": ["Read", "Write"], "model": "haiku", "position": { "x": 460, "y": 180 } },
+    { "id": "planner", "kind": "agent", "agent": "planner", "label": "Planner", "tools": ["Read", "Write"], "model": "inherit", "position": { "x": 460, "y": 340 } },
+    { "id": "plan-ceo", "kind": "supervisor", "agent": "ceo", "label": "CEO (Plan)", "tools": ["Read", "Grep", "Bash", "Write"], "model": "opus", "note": "Is the plan ambitious enough for the target feature richness and faithful to the brief? Loop the planner to sharpen it; REDIRECT to intake if requirements were missed.", "position": { "x": 800, "y": 340 } },
+    { "id": "researcher", "kind": "agent", "agent": "researcher", "label": "Researcher", "tools": ["Read", "Grep", "Glob", "WebSearch", "mcp__workspace__web_fetch", "Write"], "model": "sonnet", "position": { "x": 460, "y": 500 } },
+    { "id": "demo-builder", "kind": "agent", "agent": "demo-builder", "label": "Demo Builder", "tools": ["Read", "Write", "Edit", "Grep", "Glob", "Bash"], "model": "inherit", "position": { "x": 460, "y": 660 } },
+    { "id": "build-ceo", "kind": "supervisor", "agent": "ceo", "label": "CEO (Build)", "tools": ["Read", "Grep", "Bash", "Write"], "model": "opus", "note": "Run the demo. Does it actually work and match the feature richness target? Loop the builder for fixes/more features; REDIRECT to planner or researcher if the foundation is too thin.", "position": { "x": 800, "y": 660 } },
+    { "id": "media-capture", "kind": "agent", "agent": "media-capture", "label": "Media Capture", "tools": ["Bash", "Read", "Write"], "model": "haiku", "position": { "x": 460, "y": 820 } },
+    { "id": "proposal-writer", "kind": "agent", "agent": "proposal-writer", "label": "Proposal Writer", "tools": ["Read", "Write", "Bash", "Skill"], "model": "inherit", "position": { "x": 460, "y": 980 } },
+    { "id": "final-ceo", "kind": "supervisor", "agent": "ceo", "label": "CEO (Final)", "tools": ["Read", "Grep", "Bash", "Write"], "model": "opus", "note": "Final sign-off: does the whole package win the client and match the rubric? Loop the writer for polish; REDIRECT only for a real gap.", "position": { "x": 800, "y": 980 } }
+  ],
+  "edges": [
+    { "id": "e-orch-intake", "from": "orchestrator", "to": "intake" },
+    { "id": "e-intake-planner", "from": "intake", "to": "planner" },
+    { "id": "e-planner-ceo", "from": "planner", "to": "plan-ceo", "kind": "always" },
+    { "id": "e-planceo-research", "from": "plan-ceo", "to": "researcher", "kind": "pass" },
+    { "id": "e-planceo-planner", "from": "plan-ceo", "to": "planner", "kind": "fail" },
+    { "id": "e-research-build", "from": "researcher", "to": "demo-builder" },
+    { "id": "e-build-ceo", "from": "demo-builder", "to": "build-ceo", "kind": "always" },
+    { "id": "e-buildceo-media", "from": "build-ceo", "to": "media-capture", "kind": "pass" },
+    { "id": "e-buildceo-build", "from": "build-ceo", "to": "demo-builder", "kind": "fail" },
+    { "id": "e-media-writer", "from": "media-capture", "to": "proposal-writer" },
+    { "id": "e-writer-final", "from": "proposal-writer", "to": "final-ceo", "kind": "always" },
+    { "id": "e-finalceo-writer", "from": "final-ceo", "to": "proposal-writer", "kind": "fail" }
+  ]
+}

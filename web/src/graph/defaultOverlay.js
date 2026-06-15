@@ -46,6 +46,7 @@ export const KIND_COLORS = {
   eval: "#12b4c8",
   reflection: "#e8b820",
   gate: "#f0186e",
+  supervisor: "#e83828",
   end: "#6ed46a",
 };
 

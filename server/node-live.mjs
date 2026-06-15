@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { outPathFor } from "./engine.mjs";
 
-const COND = new Set(["eval", "gate", "reflection"]);
+const COND = new Set(["eval", "gate", "reflection", "supervisor"]);
 // Only a bare input/start node is a pass-through. The orchestrator now runs a
 // real startup-planning query (see .claude/agents/orchestrator.md).
 const START = new Set(["input", "start"]);
@@ -22,9 +22,10 @@ function abortFrom(signal) {
 
 export function makeLiveNode({ workflowDir, agentBodies }) {
   let query;
-  return async function liveNode(node, { inputs, runDir, emit, gate, signal, prompt }) {
+  return async function liveNode(node, { inputs, runDir, emit, gate, signal, prompt, featureLevel, injectedNote, nodeIds }) {
     const id = node.id;
     const outPath = outPathFor(id, runDir);
+    const isSupervisor = node.kind === "supervisor";
 
     if (START.has(node.kind)) {
       try { writeFileSync(outPath, prompt || ""); } catch {}
@@ -54,23 +55,29 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
     const isCond = COND.has(node.kind);
 
     const note = (node.note || "").trim();
+    const fl = typeof featureLevel === "number" ? featureLevel : 7;
     const userPrompt = [
       `You are the "${node.label || id}" step in a modular workflow graph${node.agent ? ` (agent role: ${node.agent})` : ""}.`,
       inputs.length
         ? `Your upstream inputs are these files (read what you need):\n${inputs.map((p) => `- ${p}`).join("\n")}`
         : `There are no upstream input files; work from the request below.`,
       `The original request / posting:\n${prompt || "(none)"}`,
+      `Target feature richness: ${fl} out of 10. Scale the app's scope, number of real working features, and polish to match. 10 = a genuinely full-featured, production-quality app with several working features; 5 = a solid focused app; 1 = a minimal prototype. Build to this level.`,
+      injectedNote ? `Updated direction from the CEO (incorporate this — it is why you are running again): ${injectedNote}` : "",
       note && !isCond ? `Extra instructions for THIS step (set in the studio) — follow them: ${note}` : "",
       `Write your step's output to: ${outPath}`,
       `Do ONLY this step. Do not perform other steps of the pipeline, and do not spawn subagents or use the Task/Agent tool — a separate workflow engine runs the next step after you. When your output file is written, stop.`,
       isCond
         ? [
-            `You are a CHECK node. Actually verify the upstream output(s) — run whatever tools you need (build, tests, scripts); do not assume.`,
+            `You are a CHECK node${isSupervisor ? " acting as the CEO / supervising partner" : ""}. Actually verify the upstream output(s) — run whatever tools you need (build, tests, scripts); do not assume.`,
             note
-              ? `Your evaluation criteria (use these exactly):\n${note}`
-              : `No explicit criteria were given, so devise a rigorous check appropriate to this point in the workflow (for example: did "npm run build" pass, did tests run green, did the Playwright flows produce the expected outputs with no console errors). State what you checked.`,
-            `List any failures, then end your output file with exactly one line: "VERDICT: pass" or "VERDICT: fail".`,
-          ].join("\n")
+              ? `Your review criteria (use these):\n${note}`
+              : `No explicit criteria were given, so review rigorously for this point: is the work correct, and does it match the target feature richness (${fl}/10) and the brief? State what you checked.`,
+            isSupervisor && nodeIds && nodeIds.length
+              ? `If a fix genuinely needs an EARLIER step redone (e.g. the plan is too thin for ${fl}/10, or research missed something), you may delegate: add a line "REDIRECT: <stepId>" and a line "NOTE: <exactly what to change>". The engine re-runs that one step with your note, then resumes here. Use this sparingly, only for a real course-correction. Valid stepIds: ${nodeIds.join(", ")}.`
+              : "",
+            `List any problems, then end your output file with exactly one line: "VERDICT: pass" or "VERDICT: fail".`,
+          ].filter(Boolean).join("\n")
         : "",
     ].filter(Boolean).join("\n\n");
 
@@ -103,14 +110,21 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
     // Ensure an output marker exists so resume can skip this node next time.
     try { if (!existsSync(outPath)) writeFileSync(outPath, "(step completed)\n"); } catch {}
 
-    let verdict = "pass";
+    let verdict = "pass", redirect, redirectNote;
     if (isCond && existsSync(outPath)) {
       try {
-        const m = readFileSync(outPath, "utf8").match(/VERDICT:\s*(pass|fail)/i);
-        if (m) verdict = m[1].toLowerCase();
+        const txt = readFileSync(outPath, "utf8");
+        const v = txt.match(/VERDICT:\s*(pass|fail)/i);
+        if (v) verdict = v[1].toLowerCase();
+        if (isSupervisor) {
+          const r = txt.match(/REDIRECT:\s*([a-z0-9_-]+)/i);
+          if (r) redirect = r[1].toLowerCase();
+          const n = txt.match(/NOTE:\s*(.+)/i);
+          if (n) redirectNote = n[1].trim();
+        }
       } catch {}
     }
-    return { verdict, outPath };
+    return { verdict, outPath, redirect, note: redirectNote };
   };
 }
 

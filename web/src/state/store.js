@@ -80,6 +80,7 @@ export const useStore = create((set, get) => ({
   selectedEdgeId: null,
   prompt: "/upwork-proposal",
   posting: "",
+  featureLevel: 7,
   usageByNode: {},
   usageTotal: { input: 0, output: 0, costUsd: 0 },
   resumable: false,
@@ -99,6 +100,7 @@ export const useStore = create((set, get) => ({
 
   setPrompt: (prompt) => set({ prompt }),
   setPosting: (posting) => set({ posting }),
+  setFeatureLevel: (featureLevel) => set({ featureLevel }),
   setMode: (mode) => set({ mode }),
   toggleMode: () => set((s) => ({ mode: s.mode === "mock" ? "live" : "mock" })),
 

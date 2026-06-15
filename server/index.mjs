@@ -152,7 +152,7 @@ function broadcast(obj) {
   for (const ws of sockets) if (ws.readyState === ws.OPEN) ws.send(data);
 }
 
-async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK) {
+async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK, featureLevel) {
   if (active) {
     broadcast({ type: "error", message: "A run is already in progress." });
     return;
@@ -169,6 +169,7 @@ async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK) {
   try { mkdirSync(dir, { recursive: true }); } catch {}
   const manifest = {
     slug, prompt, overlay, mode: useMock ? "mock" : "live", runDir,
+    featureLevel: typeof featureLevel === "number" ? featureLevel : 7,
     status: "running", startedAt: Date.now(), finishedAt: null,
     sessionId: typeof resume === "string" ? resume : null,
   };
@@ -188,7 +189,7 @@ async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK) {
   const skip = resume && !useMock ? (_node, outPath) => existsSync(outPath) : undefined;
 
   try {
-    await runGraph({ overlay, emit: broadcast, gate, signal: abort.signal, runNode, prompt, runDir, skip });
+    await runGraph({ overlay, emit: broadcast, gate, signal: abort.signal, runNode, prompt, runDir, skip, featureLevel: manifest.featureLevel });
   } catch (e) {
     broadcast({ type: "error", message: String(e?.message || e) });
     broadcast({ type: "run:finished", runId: "n/a", status: "error" });
@@ -223,7 +224,7 @@ wss.on("connection", (ws) => {
     if (msg.type === "run:start") {
       const overlay = msg.overlay || loadDefaultOverlay();
       const prompt = msg.prompt || "/upwork-proposal";
-      startRun(overlay, prompt, undefined, undefined, typeof msg.mock === "boolean" ? msg.mock : MOCK);
+      startRun(overlay, prompt, undefined, undefined, typeof msg.mock === "boolean" ? msg.mock : MOCK, typeof msg.featureLevel === "number" ? msg.featureLevel : 7);
     } else if (msg.type === "run:resume") {
       if (active) return;
       if (!lastRun) {
@@ -235,7 +236,8 @@ wss.on("connection", (ws) => {
         msg.prompt || lastRun.prompt || "/upwork-proposal",
         true,
         lastRun.runDir,
-        typeof msg.mock === "boolean" ? msg.mock : lastRun.mode === "mock"
+        typeof msg.mock === "boolean" ? msg.mock : lastRun.mode === "mock",
+        typeof msg.featureLevel === "number" ? msg.featureLevel : (typeof lastRun.featureLevel === "number" ? lastRun.featureLevel : 7)
       );
     } else if (msg.type === "run:load") {
       const slug = sanitize(msg.slug || "");
