@@ -67,6 +67,8 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
       note && !isCond ? `Extra instructions for THIS step (set in the studio) — follow them: ${note}` : "",
       `Write your step's output to: ${outPath}`,
       `Do ONLY this step. Do not perform other steps of the pipeline, and do not spawn subagents or use the Task/Agent tool — a separate workflow engine runs the next step after you. When your output file is written, stop.`,
+      `Be token-efficient: ultra-concise, high-density, no preamble, filler, or narration of what you are about to do. To change a file, edit only the changed lines (use Edit; never rewrite a whole file for a small change). Read each upstream input's "## handoff" block first and open the full file only if you need more. Do not echo file contents back in your messages.`,
+      `End your output file with a short "## handoff" block (4 to 6 bullets: produced / decisions / next needs / risks) so the next step can act on it without re-reading everything.`,
       isCond
         ? [
             `You are a CHECK node${isSupervisor ? " acting as the CEO / supervising partner" : ""}. Actually verify the upstream output(s) — run whatever tools you need (build, tests, scripts); do not assume.`,
