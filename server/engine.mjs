@@ -114,17 +114,32 @@ export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, r
 
       // Follow this node's outgoing edges for a given verdict (normal routing).
       const followForward = (verdict) => {
+        let added = 0;
+        let cappedBack = false;
         for (const e of out(candidate)) {
           if (!shouldTake(e, verdict, isBack(e), node.kind)) continue;
-          emit({ type: "edge:active", from: e.from, to: e.to });
           if (isBack(e)) {
             if ((iter.get(e.to) || 0) < maxIterations) {
+              emit({ type: "edge:active", from: e.from, to: e.to });
               clearForwardFrom(e.to);
               active.add(e.to);
+              added++;
             } else {
-              emit({ type: "log", channel: "system", nodeId: candidate, text: `loop cap reached for "${e.to}"; continuing forward.` });
+              cappedBack = true;
+              emit({ type: "log", channel: "system", nodeId: candidate, text: `loop cap reached for "${e.to}"; forcing forward.` });
             }
           } else {
+            emit({ type: "edge:active", from: e.from, to: e.to });
+            active.add(e.to);
+            added++;
+          }
+        }
+        // If the only edges that matched were loop-backs that hit the cap, force
+        // forward progress along this node's forward edges so the run never stalls.
+        if (added === 0 && cappedBack) {
+          for (const e of out(candidate)) {
+            if (isBack(e)) continue;
+            emit({ type: "edge:active", from: e.from, to: e.to });
             active.add(e.to);
           }
         }
