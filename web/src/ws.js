@@ -55,6 +55,15 @@ export function startRun() {
   wsSend({ type: "run:start", prompt: full, overlay: toOverlay(), mock: mode === "mock", featureLevel });
 }
 
+export function improveRun() {
+  // Re-run the last/loaded run incrementally with the prompt box as NEW
+  // requirements/ideas. Reuses that run's dir; agents make small edits and write
+  // versioned outputs (id2.out). Token-frugal by design.
+  const { prompt, posting, toOverlay, mode, featureLevel } = useStore.getState();
+  const full = posting && posting.trim() ? `${prompt}\n\n${posting.trim()}` : prompt;
+  wsSend({ type: "run:improve", prompt: full, overlay: toOverlay(), mock: mode === "mock", featureLevel });
+}
+
 export function stopRun() {
   wsSend({ type: "run:stop" });
 }

@@ -22,9 +22,9 @@ function abortFrom(signal) {
 
 export function makeLiveNode({ workflowDir, agentBodies }) {
   let query;
-  return async function liveNode(node, { inputs, runDir, emit, gate, signal, prompt, featureLevel, injectedNote, nodeIds }) {
+  return async function liveNode(node, { inputs, runDir, outPath: outPathArg, improve, emit, gate, signal, prompt, featureLevel, injectedNote, nodeIds }) {
     const id = node.id;
-    const outPath = outPathFor(id, runDir);
+    const outPath = outPathArg || outPathFor(id, runDir);
     const isSupervisor = node.kind === "supervisor";
 
     if (START.has(node.kind)) {
@@ -61,7 +61,9 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
       inputs.length
         ? `Your upstream inputs are these files (read what you need):\n${inputs.map((p) => `- ${p}`).join("\n")}`
         : `There are no upstream input files; work from the request below.`,
-      `The original request / posting:\n${prompt || "(none)"}`,
+      improve
+        ? `IMPROVE PASS — the prior run already produced everything (the inputs above are its latest versions; the original brief lives in those artifacts). Do NOT rebuild from scratch. The user's NEW improvement requirements for THIS pass:\n${prompt || "(none)"}\nApply the SMALLEST change that satisfies them: read the existing artifact and its "## handoff" block, Edit files in place (never rewrite a whole file for a small change), and only redo work the new requirements actually touch. If this step is unaffected, write one line saying so and pass through. Be extremely token-frugal — no re-exploration, no restating context, no regenerating unchanged content.`
+        : `The original request / posting:\n${prompt || "(none)"}`,
       `Target feature richness: ${fl} out of 10. Scale the app's scope, number of real working features, and polish to match. 10 = a genuinely full-featured, production-quality app with several working features; 5 = a solid focused app; 1 = a minimal prototype. Build to this level.`,
       injectedNote ? `Updated direction from the CEO (incorporate this — it is why you are running again): ${injectedNote}` : "",
       note && !isCond ? `Extra instructions for THIS step (set in the studio) — follow them: ${note}` : "",

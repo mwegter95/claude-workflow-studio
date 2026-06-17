@@ -152,14 +152,14 @@ function broadcast(obj) {
   for (const ws of sockets) if (ws.readyState === ws.OPEN) ws.send(data);
 }
 
-async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK, featureLevel) {
+async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK, featureLevel, improve = false) {
   if (active) {
     broadcast({ type: "error", message: "A run is already in progress." });
     return;
   }
   const useMock = !!mock; // per-run choice (UI toggle); env only sets the default
   eventLog = []; // fresh buffer for this run
-  const slug = resume && lastRun?.slug ? lastRun.slug : slugify(prompt) || "proposal-run";
+  const slug = (resume || improve) && lastRun?.slug ? lastRun.slug : slugify(prompt) || "proposal-run";
   // Live writes real artifacts into the workflow's run dir; mock uses scratch.
   const runDir = runDirOverride || (useMock ? path.join(runsDir, "mock-" + slug) : path.join(workflowDir, "upwork-runs", slug));
   try { mkdirSync(runDir, { recursive: true }); } catch {}
@@ -170,6 +170,7 @@ async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK, fe
   const manifest = {
     slug, prompt, overlay, mode: useMock ? "mock" : "live", runDir,
     featureLevel: typeof featureLevel === "number" ? featureLevel : 7,
+    improve: !!improve,
     status: "running", startedAt: Date.now(), finishedAt: null,
     sessionId: typeof resume === "string" ? resume : null,
   };
@@ -189,7 +190,7 @@ async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK, fe
   const skip = resume && !useMock ? (_node, outPath) => existsSync(outPath) : undefined;
 
   try {
-    await runGraph({ overlay, emit: broadcast, gate, signal: abort.signal, runNode, prompt, runDir, skip, featureLevel: manifest.featureLevel });
+    await runGraph({ overlay, emit: broadcast, gate, signal: abort.signal, runNode, prompt, runDir, skip, featureLevel: manifest.featureLevel, improve: !!improve });
   } catch (e) {
     broadcast({ type: "error", message: String(e?.message || e) });
     broadcast({ type: "run:finished", runId: "n/a", status: "error" });
@@ -225,6 +226,23 @@ wss.on("connection", (ws) => {
       const overlay = msg.overlay || loadDefaultOverlay();
       const prompt = msg.prompt || "/upwork-proposal";
       startRun(overlay, prompt, undefined, undefined, typeof msg.mock === "boolean" ? msg.mock : MOCK, typeof msg.featureLevel === "number" ? msg.featureLevel : 7);
+    } else if (msg.type === "run:improve") {
+      if (active) return;
+      if (!lastRun) {
+        ws.send(JSON.stringify({ type: "error", message: "No base run to improve. Run or load one first." }));
+        return;
+      }
+      // Reuse the base run's dir + overlay; re-run the agents incrementally with
+      // the new requirements (msg.prompt), writing versioned outputs (id2.out).
+      startRun(
+        msg.overlay || lastRun.overlay || loadDefaultOverlay(),
+        msg.prompt || "(no improvement notes given)",
+        false,
+        lastRun.runDir,
+        typeof msg.mock === "boolean" ? msg.mock : lastRun.mode === "mock",
+        typeof msg.featureLevel === "number" ? msg.featureLevel : (typeof lastRun.featureLevel === "number" ? lastRun.featureLevel : 7),
+        true
+      );
     } else if (msg.type === "run:resume") {
       if (active) return;
       if (!lastRun) {

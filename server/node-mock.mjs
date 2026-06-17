@@ -2,9 +2,12 @@
 // a live node would, so the whole cockpit (highlight, logs, usage, approvals,
 // branching, loop-backs) is exercisable without any API calls.
 
+import { writeFileSync } from "node:fs";
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const COND = new Set(["eval", "gate", "reflection", "supervisor"]);
 const START = new Set(["input", "start"]);
+const baseName = (p) => (p ? String(p).split(/[\\/]/).pop() : "");
 
 const TOKENS = {
   orchestrator: { input: 8200, output: 2400 },
@@ -28,9 +31,12 @@ const THINK = {
   evaluator: "Scoring the package against the rubric.",
 };
 
-export async function mockNode(node, { emit, gate, signal, attempt, featureLevel, injectedNote }) {
+export async function mockNode(node, { emit, gate, signal, attempt, featureLevel, injectedNote, improve, outPath }) {
   const id = node.id;
   if (signal?.aborted) return { verdict: "pass" };
+  if (improve && !START.has(node.kind) && node.kind !== "end") {
+    emit({ type: "log", channel: "system", nodeId: id, text: `IMPROVE pass: small edits only -> ${baseName(outPath) || id + ".out"}` });
+  }
 
   if (START.has(node.kind)) {
     emit({ type: "log", channel: "system", nodeId: id, text: "Input ready; handing the posting downstream." });
@@ -105,7 +111,9 @@ export async function mockNode(node, { emit, gate, signal, attempt, featureLevel
       text: (verdict === "pass" ? "All checks pass." : `Found an issue; routing back for a fix (attempt ${attempt}).`) + crit,
     });
   } else {
-    emit({ type: "log", channel: "result", nodeId: id, text: `wrote ${id}.out` });
+    const fname = baseName(outPath) || `${id}.out`;
+    if (outPath) { try { writeFileSync(outPath, `(mock ${improve ? "improve " : ""}output for ${id})\n`); } catch {} }
+    emit({ type: "log", channel: "result", nodeId: id, text: `wrote ${fname}` });
   }
 
   const u = TOKENS[id] || { input: 2000 + ((id.length * 137) % 4000), output: 500 + ((id.length * 91) % 1500) };

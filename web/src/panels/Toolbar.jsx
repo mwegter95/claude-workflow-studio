@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useStore } from "../state/store";
-import { startRun, stopRun, resumeRun } from "../ws";
+import { startRun, stopRun, resumeRun, improveRun } from "../ws";
 import { fmtTokens, fmtCost } from "../util";
 
 export default function Toolbar() {
@@ -127,6 +127,9 @@ export default function Toolbar() {
       <button className="btn ghost" onClick={() => setRunsOpen(true)} disabled={running} title="Load a past run and continue it">Load run</button>
       {!running && resumable && (
         <button className="btn" onClick={resumeRun} title="Continue the last run, skipping finished steps">Resume</button>
+      )}
+      {!running && resumable && (
+        <button className="btn" onClick={improveRun} title="Re-run the last run with the prompt box as new requirements; small edits, versioned outputs (id2.out)">Improve</button>
       )}
       {running ? (
         <button className="btn danger" onClick={stopRun}>Stop</button>

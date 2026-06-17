@@ -4,6 +4,8 @@
 // eval/gate/reflection nodes, and bounded loop-backs (retries). Emits the same
 // cockpit event protocol the UI already consumes.
 
+import { existsSync } from "node:fs";
+
 const COND_KINDS = new Set(["eval", "gate", "reflection", "supervisor"]);
 const START_KINDS = new Set(["input", "orchestrator", "start"]);
 
@@ -57,7 +59,26 @@ export function outPathFor(id, runDir) {
   return `${runDir}/${id}.out`;
 }
 
-export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, runDir, maxIterations = 3, skip, featureLevel }) {
+// Improve mode keeps prior outputs and writes new versions: id.out -> id2.out ...
+export function latestOutPath(id, runDir) {
+  let best = `${runDir}/${id}.out`;
+  if (!existsSync(best)) return best; // nothing yet
+  for (let n = 2; n < 100; n++) {
+    const c = `${runDir}/${id}${n}.out`;
+    if (existsSync(c)) best = c; else break;
+  }
+  return best;
+}
+export function nextOutPath(id, runDir) {
+  if (!existsSync(`${runDir}/${id}.out`)) return `${runDir}/${id}.out`;
+  for (let n = 2; n < 100; n++) {
+    const c = `${runDir}/${id}${n}.out`;
+    if (!existsSync(c)) return c;
+  }
+  return `${runDir}/${id}.out`;
+}
+
+export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, runDir, maxIterations = 3, skip, featureLevel, improve = false }) {
   const shouldSkip = typeof skip === "function" ? skip : () => false;
   const runId = "run-" + Date.now();
   emit({ type: "run:started", runId });
@@ -168,10 +189,11 @@ export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, r
 
       let result = { verdict: "pass" };
       try {
-        const inputs = forwardIns(candidate).map((e) => outPathFor(e.from, runDir));
+        const inputs = forwardIns(candidate).map((e) => improve ? latestOutPath(e.from, runDir) : outPathFor(e.from, runDir));
+        const outPath = improve ? nextOutPath(candidate, runDir) : outPathFor(candidate, runDir);
         const injectedNote = injectedNotes.get(candidate);
         injectedNotes.delete(candidate);
-        result = (await runNode(node, { inputs, runDir, emit, gate, signal, prompt, attempt, featureLevel, injectedNote, nodeIds: ids })) || { verdict: "pass" };
+        result = (await runNode(node, { inputs, runDir, outPath, improve, emit, gate, signal, prompt, attempt, featureLevel, injectedNote, nodeIds: ids })) || { verdict: "pass" };
       } catch (e) {
         emit({ type: "log", channel: "system", nodeId: candidate, text: "node error: " + (e?.message || e) });
         result = { verdict: "fail", error: true };
