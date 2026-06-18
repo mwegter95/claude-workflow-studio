@@ -13,6 +13,9 @@ const COND = new Set(["eval", "gate", "reflection", "supervisor"]);
 // Only a bare input/start node is a pass-through. The orchestrator now runs a
 // real startup-planning query (see .claude/agents/orchestrator.md).
 const START = new Set(["input", "start"]);
+// Hard per-node turn cap so a single agent can't run an unbounded tool-use loop
+// and quietly burn usage. Override with LIVE_MAX_TURNS.
+const MAX_TURNS = Number(process.env.LIVE_MAX_TURNS) || 40;
 
 function abortFrom(signal) {
   const ac = new AbortController();
@@ -113,6 +116,7 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
       includePartialMessages: true,
       canUseTool: gate.canUseTool,
       allowedTools: toolset,
+      maxTurns: MAX_TURNS,
       ...(resolvedModel ? { model: resolvedModel } : {}),
       appendSystemPrompt: agentBody,
       abortController: abortFrom(signal),

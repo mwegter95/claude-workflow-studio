@@ -78,9 +78,10 @@ export function nextOutPath(id, runDir) {
   return `${runDir}/${id}.out`;
 }
 
-export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, runDir, maxIterations = 3, skip, featureLevel, improve = false }) {
+export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, runDir, maxIterations = 3, skip, featureLevel, improve = false, maxLiveSteps = Number(process.env.LIVE_MAX_STEPS) || 60 }) {
   const shouldSkip = typeof skip === "function" ? skip : () => false;
   const runId = "run-" + Date.now();
+  let liveSteps = 0; // actual node executions (not skips) — a usage runaway backstop
   emit({ type: "run:started", runId });
 
   const nodes = new Map((overlay.nodes || []).map((n) => [n.id, n]));
@@ -185,6 +186,14 @@ export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, r
         emit({ type: "node:exit", nodeId: candidate, status: "ok" });
         if (!resumeAfter()) followForward("pass");
         continue;
+      }
+
+      // Runaway backstop: cap the number of real node executions per run so a
+      // loop or an accidental full re-run can never spend unbounded usage.
+      if (++liveSteps > maxLiveSteps) {
+        emit({ type: "log", channel: "system", nodeId: candidate, text: `Hit the per-run live-execution cap (${maxLiveSteps}) — halting to protect usage. Raise LIVE_MAX_STEPS if this was intentional.` });
+        emit({ type: "run:finished", runId, status: "halted" });
+        return;
       }
 
       let result = { verdict: "pass" };

@@ -186,8 +186,13 @@ async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK, fe
   active = { gate, abort };
 
   const runNode = useMock ? mockNode : makeLiveNode({ workflowDir, agentBodies: loadBaseAgents(workflowDir) });
-  // On resume, skip any node whose output file already exists.
-  const skip = resume && !useMock ? (_node, outPath) => existsSync(outPath) : undefined;
+  // Skip any node whose output already exists — for BOTH Run and Resume in live
+  // mode. This makes re-running a finished/loaded run a no-op (the incident: Run
+  // re-fired the whole Opus pipeline). Improve must NOT skip (it versions outputs
+  // and re-runs intentionally); mock never skips (no cost, demos the full flow).
+  const skip = (!useMock && !improve)
+    ? (_node, outPath) => { try { return existsSync(outPath); } catch { return false; } }
+    : undefined;
 
   try {
     await runGraph({ overlay, emit: broadcast, gate, signal: abort.signal, runNode, prompt, runDir, skip, featureLevel: manifest.featureLevel, improve: !!improve });
