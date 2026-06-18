@@ -249,6 +249,10 @@ wss.on("connection", (ws) => {
         ws.send(JSON.stringify({ type: "error", message: "No previous run to resume." }));
         return;
       }
+      if (lastRun.status === "completed") {
+        ws.send(JSON.stringify({ type: "error", message: "That run already completed — nothing to resume (resuming would re-run trailing steps and spend usage). Use Run for a fresh pass, or Improve to revise it." }));
+        return;
+      }
       startRun(
         msg.overlay || lastRun.overlay || loadDefaultOverlay(),
         msg.prompt || lastRun.prompt || "/upwork-proposal",

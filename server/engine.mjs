@@ -200,6 +200,15 @@ export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, r
       }
       if (signal?.aborted) break;
 
+      // A usage/session/credit limit means every further query would also fail (or
+      // worse, spend). Halt the whole run immediately instead of walking the rest.
+      if (result.limit) {
+        emit({ type: "node:exit", nodeId: candidate, status: "error" });
+        emit({ type: "log", channel: "system", nodeId: candidate, text: "Usage/session limit reached — halting the run so it does not waste more usage." });
+        emit({ type: "run:finished", runId, status: "halted" });
+        return;
+      }
+
       completed.add(candidate);
       emit({ type: "node:exit", nodeId: candidate, status: result.error ? "error" : "ok" });
 

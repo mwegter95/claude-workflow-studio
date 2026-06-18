@@ -32,6 +32,23 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
       emit({ type: "log", channel: "system", nodeId: id, text: "Input ready." });
       return { verdict: "pass", outPath };
     }
+
+    // The prompt-optimizer is an expensive (opus) AND side-effecting step — it
+    // edits agent prompts and commits. Never fire its query when there is nothing
+    // to optimize: this saves usage and prevents stray commits. Writing a marker
+    // output also lets resume skip it instead of retrying it on every run.
+    if (node.agent === "prompt-optimizer") {
+      let hasWork = false;
+      try {
+        const imp = `${runDir}/improvements.md`;
+        hasWork = existsSync(imp) && readFileSync(imp, "utf8").trim().length > 0;
+      } catch {}
+      if (!hasWork) {
+        try { if (!existsSync(outPath)) writeFileSync(outPath, "(no improvements.md to apply; optimizer skipped)\n"); } catch {}
+        emit({ type: "log", channel: "system", nodeId: id, text: "prompt-optimizer skipped: no improvements.md to apply (no query spent)." });
+        return { verdict: "pass", outPath };
+      }
+    }
     if (node.kind === "end") {
       emit({ type: "log", channel: "system", nodeId: id, text: "Reached end." });
       return { verdict: "pass" };
@@ -108,8 +125,10 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
         emitMsg(msg, id, emit);
       }
     } catch (e) {
-      emit({ type: "log", channel: "system", nodeId: id, text: "node query error: " + (e?.message || e) });
-      return { verdict: "fail", error: true, outPath };
+      const m = String(e?.message || e);
+      const limit = /session limit|usage limit|rate limit|quota|insufficient|credit balance/i.test(m);
+      emit({ type: "log", channel: "system", nodeId: id, text: "node query error: " + m });
+      return { verdict: "fail", error: true, limit, outPath };
     }
 
     // Ensure an output marker exists so resume can skip this node next time.
