@@ -14,8 +14,14 @@ const COND = new Set(["eval", "gate", "reflection", "supervisor"]);
 // real startup-planning query (see .claude/agents/orchestrator.md).
 const START = new Set(["input", "start"]);
 // Hard per-node turn cap so a single agent can't run an unbounded tool-use loop
-// and quietly burn usage. Override with LIVE_MAX_TURNS.
+// and quietly burn usage. Override the default with LIVE_MAX_TURNS; the
+// build-heavy agents (lots of file edits / web searches) get a higher cap so they
+// don't hit "max turns" mid-build. Per-node `maxTurns` in the overlay wins.
 const MAX_TURNS = Number(process.env.LIVE_MAX_TURNS) || 40;
+const HEAVY_AGENTS = new Set(["researcher", "demo-builder"]);
+const HEAVY_MAX_TURNS = Number(process.env.LIVE_MAX_TURNS_HEAVY) || 100;
+const turnsFor = (node) =>
+  Number(node.maxTurns) || (HEAVY_AGENTS.has(node.agent) ? HEAVY_MAX_TURNS : MAX_TURNS);
 
 function abortFrom(signal) {
   const ac = new AbortController();
@@ -116,7 +122,7 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
       includePartialMessages: true,
       canUseTool: gate.canUseTool,
       allowedTools: toolset,
-      maxTurns: MAX_TURNS,
+      maxTurns: turnsFor(node),
       ...(resolvedModel ? { model: resolvedModel } : {}),
       appendSystemPrompt: agentBody,
       abortController: abortFrom(signal),
