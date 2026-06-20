@@ -152,7 +152,7 @@ function broadcast(obj) {
   for (const ws of sockets) if (ws.readyState === ws.OPEN) ws.send(data);
 }
 
-async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK, featureLevel, improve = false) {
+async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK, featureLevel, improve = false, runFrom = null) {
   if (active) {
     broadcast({ type: "error", message: "A run is already in progress." });
     return;
@@ -195,7 +195,7 @@ async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK, fe
     : undefined;
 
   try {
-    await runGraph({ overlay, emit: broadcast, gate, signal: abort.signal, runNode, prompt, runDir, skip, featureLevel: manifest.featureLevel, improve: !!improve });
+    await runGraph({ overlay, emit: broadcast, gate, signal: abort.signal, runNode, prompt, runDir, skip, featureLevel: manifest.featureLevel, improve: !!improve, runFrom: runFrom || null });
   } catch (e) {
     broadcast({ type: "error", message: String(e?.message || e) });
     broadcast({ type: "run:finished", runId: "n/a", status: "error" });
@@ -247,6 +247,28 @@ wss.on("connection", (ws) => {
         typeof msg.mock === "boolean" ? msg.mock : lastRun.mode === "mock",
         typeof msg.featureLevel === "number" ? msg.featureLevel : (typeof lastRun.featureLevel === "number" ? lastRun.featureLevel : 7),
         true
+      );
+    } else if (msg.type === "run:from") {
+      // Re-run from a chosen step forward, even if it (and later steps) already
+      // finished. Reuses the run's dir; upstream cached outputs are kept.
+      if (active) return;
+      if (!lastRun) {
+        ws.send(JSON.stringify({ type: "error", message: "No run loaded. Load or run one first, then Run from a step." }));
+        return;
+      }
+      if (!msg.fromNode) {
+        ws.send(JSON.stringify({ type: "error", message: "Pick a step to run from." }));
+        return;
+      }
+      startRun(
+        msg.overlay || lastRun.overlay || loadDefaultOverlay(),
+        msg.prompt || lastRun.prompt || "/upwork-proposal",
+        true,
+        lastRun.runDir,
+        typeof msg.mock === "boolean" ? msg.mock : lastRun.mode === "mock",
+        typeof msg.featureLevel === "number" ? msg.featureLevel : (typeof lastRun.featureLevel === "number" ? lastRun.featureLevel : 7),
+        false,
+        String(msg.fromNode)
       );
     } else if (msg.type === "run:resume") {
       if (active) return;

@@ -78,7 +78,7 @@ export function nextOutPath(id, runDir) {
   return `${runDir}/${id}.out`;
 }
 
-export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, runDir, maxIterations = 3, skip, featureLevel, improve = false, maxLiveSteps = Number(process.env.LIVE_MAX_STEPS) || 60 }) {
+export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, runDir, maxIterations = 3, skip, featureLevel, improve = false, runFrom = null, maxLiveSteps = Number(process.env.LIVE_MAX_STEPS) || 60 }) {
   const shouldSkip = typeof skip === "function" ? skip : () => false;
   const runId = "run-" + Date.now();
   let liveSteps = 0; // actual node executions (not skips) — a usage runaway backstop
@@ -97,6 +97,20 @@ export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, r
   const { back, rank } = analyze(ids, edges, starts.length ? starts : ids.slice(0, 1));
   const isBack = (e) => back.has(e);
   const forwardIns = (id) => inc(id).filter((e) => !isBack(e));
+
+  // "Run from here": force the chosen node + everything reachable forward from it
+  // to re-run, even if their outputs already exist. Upstream nodes still skip
+  // (their cached outputs are reused). Simple forward reachability over fwd edges.
+  const forced = new Set();
+  if (runFrom && nodes.has(runFrom)) {
+    const stack = [runFrom];
+    while (stack.length) {
+      const x = stack.pop();
+      if (forced.has(x)) continue;
+      forced.add(x);
+      for (const e of out(x)) if (!isBack(e)) stack.push(e.to);
+    }
+  }
   const joinReady = (id) => forwardIns(id).every((e) => completed.has(e.from));
 
   const iter = new Map();
@@ -179,8 +193,9 @@ export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, r
         return false;
       };
 
-      // Resume: if this node's output already exists, skip running it.
-      if (attempt === 1 && shouldSkip(node, outPathFor(candidate, runDir))) {
+      // Resume: skip a node whose output already exists — unless it is in the
+      // forced "run from here" set (then always re-run it).
+      if (attempt === 1 && !forced.has(candidate) && shouldSkip(node, outPathFor(candidate, runDir))) {
         emit({ type: "log", channel: "system", nodeId: candidate, text: "skipped (output already exists)" });
         completed.add(candidate);
         emit({ type: "node:exit", nodeId: candidate, status: "ok" });

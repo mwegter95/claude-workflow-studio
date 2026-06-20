@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useStore } from "../state/store";
-import { startRun, stopRun, resumeRun, improveRun } from "../ws";
+import { startRun, stopRun, resumeRun, improveRun, runFrom } from "../ws";
 import { fmtTokens, fmtCost } from "../util";
 
 export default function Toolbar() {
   const [saveMsg, setSaveMsg] = useState("");
   const [overlays, setOverlays] = useState(["default"]);
+  const [fromStep, setFromStep] = useState("");
   const mode = useStore((s) => s.mode);
   const runState = useStore((s) => s.runState);
   const prompt = useStore((s) => s.prompt);
@@ -130,6 +131,22 @@ export default function Toolbar() {
       )}
       {!running && resumable && (
         <button className="btn" onClick={improveRun} title="Re-run the last run with the prompt box as new requirements; small edits, versioned outputs (id2.out)">Improve</button>
+      )}
+      {!running && resumable && (
+        <>
+          <select className="btn ghost" value={fromStep} onChange={(e) => setFromStep(e.target.value)} title="Pick a step to re-run from">
+            <option value="">from step…</option>
+            {nodes.map((n) => (
+              <option key={n.id} value={n.id}>{n.data?.label || n.id}</option>
+            ))}
+          </select>
+          <button
+            className="btn"
+            disabled={!fromStep}
+            onClick={() => runFrom(fromStep)}
+            title="Re-run this step and every step after it, even if already finished (earlier steps stay cached)"
+          >Run from</button>
+        </>
       )}
       {running ? (
         <button className="btn danger" onClick={stopRun}>Stop</button>
