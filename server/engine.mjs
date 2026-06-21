@@ -156,6 +156,11 @@ export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, r
           if (!shouldTake(e, verdict, isBack(e), node.kind)) continue;
           if (isBack(e)) {
             if ((iter.get(e.to) || 0) < maxIterations) {
+              // Hand the loop-back target the failing check's feedback so it
+              // actually integrates it (e.g. build-ceo / deploy-test -> demo-builder).
+              if (COND_KINDS.has(node.kind) && !injectedNotes.has(e.to)) {
+                injectedNotes.set(e.to, `The "${candidate}" check returned FAIL. Open "${candidate}.out" (its latest version) in your run directory, and fix EVERY issue it lists before you finish — that feedback is the reason you are running again.`);
+              }
               emit({ type: "edge:active", from: e.from, to: e.to });
               clearForwardFrom(e.to);
               active.add(e.to);
