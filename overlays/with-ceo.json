@@ -204,6 +204,33 @@
       }
     },
     {
+      "id": "image-analyzer",
+      "kind": "agent",
+      "agent": "image-analyzer",
+      "label": "Image Analyzer",
+      "tools": ["Read", "Grep", "Glob", "Bash"],
+      "model": "haiku",
+      "position": { "x": 150, "y": 1000 }
+    },
+    {
+      "id": "image-fixer",
+      "kind": "agent",
+      "agent": "image-fixer",
+      "label": "Image Fixer",
+      "tools": ["Read", "Write", "Edit", "Grep", "Glob", "Bash"],
+      "model": "sonnet",
+      "position": { "x": 150, "y": 1090 }
+    },
+    {
+      "id": "image-eval",
+      "kind": "eval",
+      "label": "Image Eval (rubric)",
+      "tools": ["Read", "Grep", "Glob", "Bash"],
+      "model": "sonnet",
+      "note": "Score the demo's images against image-fix-report.md and the rubric: are ALL images working (none broken/missing), does each image EXACTLY match its label/alt/context, and is none mis-cropped, distorted, or a placeholder? VERDICT fail loops back to image-analyzer to re-analyze and re-fix; VERDICT pass hands to media-capture.",
+      "position": { "x": 150, "y": 1180 }
+    },
+    {
       "id": "media-capture",
       "kind": "agent",
       "agent": "media-capture",
@@ -365,10 +392,34 @@
       "kind": "always"
     },
     {
-      "id": "e-deploytest-media",
+      "id": "e-deploytest-imgan",
       "from": "deploy-test",
+      "to": "image-analyzer",
+      "kind": "pass"
+    },
+    {
+      "id": "e-imgan-imgfix",
+      "from": "image-analyzer",
+      "to": "image-fixer",
+      "kind": "always"
+    },
+    {
+      "id": "e-imgfix-imgeval",
+      "from": "image-fixer",
+      "to": "image-eval",
+      "kind": "always"
+    },
+    {
+      "id": "e-imgeval-media",
+      "from": "image-eval",
       "to": "media-capture",
       "kind": "pass"
+    },
+    {
+      "id": "e-imgeval-imgan",
+      "from": "image-eval",
+      "to": "image-analyzer",
+      "kind": "fail"
     },
     {
       "id": "e-deploytest-build",

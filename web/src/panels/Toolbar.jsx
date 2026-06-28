@@ -7,6 +7,7 @@ export default function Toolbar() {
   const [saveMsg, setSaveMsg] = useState("");
   const [overlays, setOverlays] = useState(["default"]);
   const [fromStep, setFromStep] = useState("");
+  const [editOpen, setEditOpen] = useState(false);
   const mode = useStore((s) => s.mode);
   const runState = useStore((s) => s.runState);
   const prompt = useStore((s) => s.prompt);
@@ -70,9 +71,20 @@ export default function Toolbar() {
     if (!name) return;
     try {
       const data = await fetch(`/api/overlay/${encodeURIComponent(name)}`).then((r) => (r.ok ? r.json() : null));
-      if (data) loadFromOverlay(data, name);
+      if (data) {
+        loadFromOverlay(data, name);
+        try { localStorage.setItem("cws_last_layout", name); } catch {}
+      }
     } catch {}
   };
+
+  // On first load, restore the most recently loaded layout (not just "default").
+  useEffect(() => {
+    let last;
+    try { last = localStorage.getItem("cws_last_layout"); } catch {}
+    if (last && last !== "default") loadLayout(last);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="toolbar">
@@ -96,14 +108,6 @@ export default function Toolbar() {
       </span>
       <input className="prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="/upwork-proposal" />
 
-      <div className="palette">
-        <button className="btn ghost" onClick={() => addNode("agent")} disabled={running} title="Add an agent node">+ Agent</button>
-        <button className="btn ghost" onClick={() => addNode("eval")} disabled={running} title="Add an eval check">+ Eval</button>
-        <button className="btn ghost" onClick={() => addNode("reflection")} disabled={running} title="Add a reflection check">+ Reflect</button>
-        <button className="btn ghost" onClick={() => addNode("gate")} disabled={running} title="Add a gate/condition">+ Gate</button>
-        <button className="btn ghost" onClick={relayout} disabled={running} title="Auto-layout">Tidy</button>
-      </div>
-
       <div className="palette" title="Saved layouts">
         <select
           className="layout-select"
@@ -116,10 +120,22 @@ export default function Toolbar() {
           {!overlays.includes(currentOverlayName) && <option value="">{currentOverlayName}*</option>}
           {overlays.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
-        <button className="btn ghost" onClick={refreshOverlays} title="Reload the saved-layout list">↻</button>
         {!overlaysOk && <span className="api-warn" title="Could not reach /api/overlays — is the backend running and current?">backend?</span>}
-        <button className="btn ghost" onClick={save} disabled={running}>{saveMsg || "Save"}</button>
-        <button className="btn ghost" onClick={saveAs} disabled={running} title="Save as a new named layout">Save as</button>
+        <div className="tb-more">
+          <button className="btn ghost" onClick={() => setEditOpen((o) => !o)} disabled={running} title="Edit & save tools">✎ ▾</button>
+          {editOpen && (
+            <div className="tb-menu" onMouseLeave={() => setEditOpen(false)}>
+              <button className="btn ghost" onClick={() => addNode("agent")} disabled={running}>+ Agent</button>
+              <button className="btn ghost" onClick={() => addNode("eval")} disabled={running}>+ Eval</button>
+              <button className="btn ghost" onClick={() => addNode("reflection")} disabled={running}>+ Reflect</button>
+              <button className="btn ghost" onClick={() => addNode("gate")} disabled={running}>+ Gate</button>
+              <button className="btn ghost" onClick={relayout} disabled={running}>Tidy (auto-layout)</button>
+              <button className="btn ghost" onClick={refreshOverlays}>↻ Refresh layouts</button>
+              <button className="btn ghost" onClick={save} disabled={running}>{saveMsg || "Save"}</button>
+              <button className="btn ghost" onClick={() => { saveAs(); setEditOpen(false); }} disabled={running}>Save as…</button>
+            </div>
+          )}
+        </div>
       </div>
 
       <span className="usage-hud">

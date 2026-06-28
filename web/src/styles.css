@@ -87,6 +87,17 @@ html, body, #root {
 .toolbar .mode-toggle { cursor: pointer; }
 .toolbar .mode-toggle:hover:not(:disabled) { background: var(--bg-card-hover); }
 .toolbar .mode-toggle:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* Toolbar overflow ("✎ ▾") menu — keeps editing/save tools off the main row */
+.tb-more { position: relative; display: inline-flex; }
+.tb-menu {
+  position: absolute; top: 100%; right: 0; margin-top: 6px;
+  display: flex; flex-direction: column; gap: 4px; padding: 6px;
+  background: var(--bg-card); border: 1px solid var(--border-default);
+  border-radius: 8px; z-index: 40; min-width: 160px;
+  box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+}
+.tb-menu .btn { width: 100%; justify-content: flex-start; }
 .toolbar .feature { display: flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
 .toolbar .feature input[type="range"] { width: 90px; accent-color: var(--accent); cursor: pointer; }
 .toolbar .feature b { color: var(--accent); min-width: 14px; text-align: center; }
