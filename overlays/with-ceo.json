@@ -227,7 +227,7 @@
       "label": "Image Eval (rubric)",
       "tools": ["Read", "Grep", "Glob", "Bash"],
       "model": "sonnet",
-      "note": "Score the demo's images against image-fix-report.md and the rubric: are ALL images working (none broken/missing), does each image EXACTLY match its label/alt/context, and is none mis-cropped, distorted, or a placeholder? VERDICT fail loops back to image-analyzer to re-analyze and re-fix; VERDICT pass hands to media-capture.",
+      "note": "VISUALLY verify the images yourself — do NOT just trust image-fix-report.md. Run upwork-runs/<slug>/image-shots.mjs (deploy-test/analyzer built it) to screenshot every route/state, then use Read on each screenshot PNG to actually SEE the images (Read renders them) and judge each one IN CONTEXT next to its label/section. Rubric: are ALL images working (none broken/missing), does each EXACTLY match its label/alt/context (no off-context stock), and is none mis-cropped, distorted, or a placeholder? If you cannot capture a screen, that is a fail, not a pass. VERDICT fail loops back to image-analyzer to re-analyze and re-fix; VERDICT pass hands to media-capture.",
       "position": { "x": 150, "y": 1180 }
     },
     {
