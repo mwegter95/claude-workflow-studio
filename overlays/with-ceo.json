@@ -227,7 +227,7 @@
       "label": "Image Eval (rubric)",
       "tools": ["Read", "Grep", "Glob", "Bash"],
       "model": "sonnet",
-      "note": "VISUALLY verify the images yourself — do NOT just trust image-fix-report.md. Run upwork-runs/<slug>/image-shots.mjs (deploy-test/analyzer built it) to screenshot every route/state, then use Read on each screenshot PNG to actually SEE the images (Read renders them) and judge each one IN CONTEXT next to its label/section. Rubric: are ALL images working (none broken/missing), does each EXACTLY match its label/alt/context (no off-context stock), and is none mis-cropped, distorted, or a placeholder? If you cannot capture a screen, that is a fail, not a pass. VERDICT fail loops back to image-analyzer to re-analyze and re-fix; VERDICT pass hands to media-capture.",
+      "note": "VISUALLY verify the images yourself — do NOT trust image-fix-report.md. Run upwork-runs/<slug>/image-shots.mjs to screenshot every route/state and `Read` each screenshot (Read renders images) to see them in context; ALSO `Read` the full-resolution image FILES for fine detail. Verify each image ATTRIBUTE BY ATTRIBUTE against its EXACT claim (alt/label/product name): garment type, sleeve length, EXACT color, count, material, orientation. Specificity is paramount — a 'long sleeve black tee' must be long-sleeved (not short) and black (not grey/white); ANY single attribute mismatch is a FAIL. Also fail any broken/missing, mis-cropped/distorted, or placeholder image, or any screen you could not capture. VERDICT fail loops back to image-analyzer to re-analyze and re-fix; VERDICT pass hands to media-capture.",
       "position": { "x": 150, "y": 1180 }
     },
     {

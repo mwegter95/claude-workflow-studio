@@ -18,10 +18,10 @@ const START = new Set(["input", "start"]);
 // build-heavy agents (lots of file edits / web searches) get a higher cap so they
 // don't hit "max turns" mid-build. Per-node `maxTurns` in the overlay wins.
 const MAX_TURNS = Number(process.env.LIVE_MAX_TURNS) || 40;
-const HEAVY_AGENTS = new Set(["researcher", "demo-builder"]);
+const HEAVY_AGENTS = new Set(["researcher", "demo-builder", "deploy-test", "image-analyzer", "image-fixer", "image-eval"]);
 const HEAVY_MAX_TURNS = Number(process.env.LIVE_MAX_TURNS_HEAVY) || 100;
 const turnsFor = (node) =>
-  Number(node.maxTurns) || (HEAVY_AGENTS.has(node.agent) ? HEAVY_MAX_TURNS : MAX_TURNS);
+  Number(node.maxTurns) || ((HEAVY_AGENTS.has(node.agent) || HEAVY_AGENTS.has(node.id)) ? HEAVY_MAX_TURNS : MAX_TURNS);
 
 function abortFrom(signal) {
   const ac = new AbortController();
