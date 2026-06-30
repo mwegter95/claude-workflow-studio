@@ -31,7 +31,7 @@ function abortFrom(signal) {
 
 export function makeLiveNode({ workflowDir, agentBodies }) {
   let query;
-  return async function liveNode(node, { inputs, runDir, outPath: outPathArg, improve, emit, gate, signal, prompt, featureLevel, injectedNote, nodeIds }) {
+  return async function liveNode(node, { inputs, runDir, outPath: outPathArg, improve, emit, gate, signal, prompt, featureLevel, injectedNote, nodeIds, logContext }) {
     const id = node.id;
     const outPath = outPathArg || outPathFor(id, runDir);
     const isSupervisor = node.kind === "supervisor";
@@ -90,6 +90,9 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
       improve
         ? `IMPROVE PASS — the prior run already produced everything (the inputs above are its latest versions; the original brief lives in those artifacts). Do NOT rebuild from scratch. The user's NEW improvement requirements for THIS pass:\n${prompt || "(none)"}\nApply the SMALLEST change that satisfies them: read the existing artifact and its "## handoff" block, Edit files in place (never rewrite a whole file for a small change), and only redo work the new requirements actually touch. If this step is unaffected, write one line saying so and pass through. Be extremely token-frugal — no re-exploration, no restating context, no regenerating unchanged content.`
         : `The original request / posting:\n${prompt || "(none)"}`,
+      logContext && logContext.tail
+        ? `RESUMING WITH PRIOR-RUN CONTEXT — you are being re-run from this step, and the previous run already made some progress. Below is the TAIL of that run's log (most recent activity at the bottom) so you can orient where work left off and what was already done:\n\n${logContext.tail}\n\nUse this ONLY to orient where to pick up; it is the last slice of the log, not the whole story. Do not assume anything beyond it — gather the rest of your context as you go from your input files and the repo. The full prior log is at ${logContext.path} if you genuinely need to look further back, but read only the little you need (it is long, so reading it all would waste context).`
+        : "",
       `Target feature richness: ${fl} out of 10. Scale the app's scope, number of real working features, and polish to match. 10 = a genuinely full-featured, production-quality app with several working features; 5 = a solid focused app; 1 = a minimal prototype. Build to this level.`,
       injectedNote ? `Updated direction from the CEO (incorporate this — it is why you are running again): ${injectedNote}` : "",
       note && !isCond ? `Extra instructions for THIS step (set in the studio) — follow them: ${note}` : "",

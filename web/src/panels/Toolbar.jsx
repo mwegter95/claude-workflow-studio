@@ -7,6 +7,7 @@ export default function Toolbar() {
   const [saveMsg, setSaveMsg] = useState("");
   const [overlays, setOverlays] = useState(["default"]);
   const [fromStep, setFromStep] = useState("");
+  const [fromLogs, setFromLogs] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const mode = useStore((s) => s.mode);
   const runState = useStore((s) => s.runState);
@@ -156,10 +157,14 @@ export default function Toolbar() {
               <option key={n.id} value={n.id}>{n.data?.label || n.id}</option>
             ))}
           </select>
+          <label className="from-logs" title="Hand the run-from step a tail of the prior run's log so it sees the last thing it was working on, then gathers the rest of its context as it goes. It does not read the whole log.">
+            <input type="checkbox" checked={fromLogs} onChange={(e) => setFromLogs(e.target.checked)} />
+            incl. logs
+          </label>
           <button
             className="btn"
             disabled={!fromStep}
-            onClick={() => runFrom(fromStep)}
+            onClick={() => runFrom(fromStep, fromLogs)}
             title="Re-run this step and every step after it, even if already finished (earlier steps stay cached)"
           >Run from</button>
         </>

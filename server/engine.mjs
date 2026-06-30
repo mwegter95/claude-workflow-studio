@@ -78,7 +78,7 @@ export function nextOutPath(id, runDir) {
   return `${runDir}/${id}.out`;
 }
 
-export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, runDir, maxIterations = 3, skip, featureLevel, improve = false, runFrom = null, maxLiveSteps = Number(process.env.LIVE_MAX_STEPS) || 60 }) {
+export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, runDir, maxIterations = 3, skip, featureLevel, improve = false, runFrom = null, includeLogs = false, logTail = null, logPath = null, maxLiveSteps = Number(process.env.LIVE_MAX_STEPS) || 60 }) {
   const shouldSkip = typeof skip === "function" ? skip : () => false;
   const runId = "run-" + Date.now();
   let liveSteps = 0; // actual node executions (not skips) — a usage runaway backstop
@@ -222,7 +222,14 @@ export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, r
         const outPath = improve ? nextOutPath(candidate, runDir) : outPathFor(candidate, runDir);
         const injectedNote = injectedNotes.get(candidate);
         injectedNotes.delete(candidate);
-        result = (await runNode(node, { inputs, runDir, outPath, improve, emit, gate, signal, prompt, attempt, featureLevel, injectedNote, nodeIds: ids })) || { verdict: "pass" };
+        // Only the node you "run from" gets the prior-run log tail, so it can see
+        // where work left off; downstream nodes orient from its fresh output.
+        let logContext;
+        if (includeLogs && logTail && candidate === runFrom) {
+          logContext = { tail: logTail, path: logPath };
+          emit({ type: "log", channel: "system", nodeId: candidate, text: "including prior-run log tail for resume context" });
+        }
+        result = (await runNode(node, { inputs, runDir, outPath, improve, emit, gate, signal, prompt, attempt, featureLevel, injectedNote, nodeIds: ids, logContext })) || { verdict: "pass" };
       } catch (e) {
         emit({ type: "log", channel: "system", nodeId: candidate, text: "node error: " + (e?.message || e) });
         result = { verdict: "fail", error: true };

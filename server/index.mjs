@@ -8,7 +8,7 @@
 import express from "express";
 import { WebSocketServer } from "ws";
 import { createServer } from "node:http";
-import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -62,6 +62,34 @@ function recDirFor(slug) {
 }
 function writeManifest(rec) {
   try { writeFileSync(path.join(rec.dir, "manifest.json"), JSON.stringify(rec.manifest, null, 2)); } catch {}
+}
+
+// Build a compact tail of a prior run's event log: the LAST slice of activity
+// (assistant text, tool calls, step markers), most recent at the bottom. Used by
+// "Run from … + include logs" so the re-run step can see where work left off
+// without ingesting the whole (huge) log. Capped by char budget, not all events.
+function buildLogTail(eventsPath, { maxChars = 3500 } = {}) {
+  let lines;
+  try { lines = readFileSync(eventsPath, "utf8").split("\n").filter(Boolean); } catch { return null; }
+  if (!lines.length) return null;
+  const kept = [];
+  let total = 0;
+  for (let i = lines.length - 1; i >= 0 && total < maxChars; i--) {
+    const ev = safeJson(lines[i]);
+    if (!ev) continue;
+    let s = null, marker = false;
+    if (ev.type === "log" && ev.text && (ev.channel === "text" || ev.channel === "system")) s = ev.text;
+    else if (ev.type === "tool:use" && ev.name) { s = `[tool] ${ev.name}`; marker = true; }
+    else if (ev.type === "node:enter") { s = `=== ${ev.label || ev.nodeId} ===`; marker = true; }
+    else continue;
+    kept.push({ s, marker });
+    total += s.length;
+  }
+  if (!kept.length) return null;
+  kept.reverse();
+  let out = "";
+  for (const k of kept) out += k.marker ? `\n${k.s}\n` : k.s;
+  return out.trim().slice(-maxChars) || null;
 }
 
 const app = express();
@@ -152,7 +180,7 @@ function broadcast(obj) {
   for (const ws of sockets) if (ws.readyState === ws.OPEN) ws.send(data);
 }
 
-async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK, featureLevel, improve = false, runFrom = null) {
+async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK, featureLevel, improve = false, runFrom = null, includeLogs = false) {
   if (active) {
     broadcast({ type: "error", message: "A run is already in progress." });
     return;
@@ -175,6 +203,15 @@ async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK, fe
     sessionId: typeof resume === "string" ? resume : null,
   };
   const eventsPath = path.join(dir, "events.jsonl");
+  // "Run from … + include logs": snapshot the prior run's log and build a short
+  // tail BEFORE we truncate events.jsonl for this fresh run, so the run-from step
+  // can see where work left off. The full prior log is preserved alongside.
+  let logTail = null, prevLogPath = null;
+  if (runFrom && includeLogs && existsSync(eventsPath)) {
+    prevLogPath = path.join(dir, "events.prev.jsonl");
+    try { copyFileSync(eventsPath, prevLogPath); } catch { prevLogPath = null; }
+    logTail = buildLogTail(eventsPath);
+  }
   try { writeFileSync(eventsPath, ""); } catch {}
   curRec = { dir, eventsPath, manifest };
   writeManifest(curRec);
@@ -195,7 +232,7 @@ async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK, fe
     : undefined;
 
   try {
-    await runGraph({ overlay, emit: broadcast, gate, signal: abort.signal, runNode, prompt, runDir, skip, featureLevel: manifest.featureLevel, improve: !!improve, runFrom: runFrom || null });
+    await runGraph({ overlay, emit: broadcast, gate, signal: abort.signal, runNode, prompt, runDir, skip, featureLevel: manifest.featureLevel, improve: !!improve, runFrom: runFrom || null, includeLogs: !!includeLogs, logTail, logPath: prevLogPath });
   } catch (e) {
     broadcast({ type: "error", message: String(e?.message || e) });
     broadcast({ type: "run:finished", runId: "n/a", status: "error" });
@@ -268,7 +305,8 @@ wss.on("connection", (ws) => {
         typeof msg.mock === "boolean" ? msg.mock : lastRun.mode === "mock",
         typeof msg.featureLevel === "number" ? msg.featureLevel : (typeof lastRun.featureLevel === "number" ? lastRun.featureLevel : 7),
         false,
-        String(msg.fromNode)
+        String(msg.fromNode),
+        !!msg.includeLogs
       );
     } else if (msg.type === "run:resume") {
       if (active) return;

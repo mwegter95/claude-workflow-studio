@@ -64,11 +64,13 @@ export function improveRun() {
   wsSend({ type: "run:improve", prompt: full, overlay: toOverlay(), mock: mode === "mock", featureLevel });
 }
 
-export function runFrom(fromNode) {
+export function runFrom(fromNode, includeLogs = false) {
   // Re-run from a chosen step forward (that step + all downstream re-run even if
   // already finished); upstream cached outputs are kept. Reuses the last run.
+  // includeLogs: hand the run-from step a tail of the prior run's log so it can
+  // see where work left off (it gathers the rest of its context as it goes).
   const { toOverlay, mode, featureLevel } = useStore.getState();
-  wsSend({ type: "run:from", fromNode, overlay: toOverlay(), mock: mode === "mock", featureLevel });
+  wsSend({ type: "run:from", fromNode, includeLogs: !!includeLogs, overlay: toOverlay(), mock: mode === "mock", featureLevel });
 }
 
 export function stopRun() {

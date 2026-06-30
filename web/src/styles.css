@@ -101,6 +101,8 @@ html, body, #root {
 .toolbar .feature { display: flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
 .toolbar .feature input[type="range"] { width: 90px; accent-color: var(--accent); cursor: pointer; }
 .toolbar .feature b { color: var(--accent); min-width: 14px; text-align: center; }
+.toolbar .from-logs { display: flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); white-space: nowrap; cursor: pointer; }
+.toolbar .from-logs input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; margin: 0; }
 
 .btn {
   font-family: var(--font-mono);
