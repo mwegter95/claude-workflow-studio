@@ -31,7 +31,7 @@ function abortFrom(signal) {
 
 export function makeLiveNode({ workflowDir, agentBodies }) {
   let query;
-  return async function liveNode(node, { inputs, runDir, outPath: outPathArg, improve, emit, gate, signal, prompt, featureLevel, injectedNote, nodeIds, logContext }) {
+  return async function liveNode(node, { inputs, runDir, outPath: outPathArg, improve, emit, gate, signal, prompt, featureLevel, injectedNote, nodeIds, logContext, interjectSink }) {
     const id = node.id;
     const outPath = outPathArg || outPathFor(id, runDir);
     const isSupervisor = node.kind === "supervisor";
@@ -132,10 +132,64 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
     };
 
     try {
-      const stream = query({ prompt: userPrompt, options });
-      for await (const msg of stream) {
-        if (signal?.aborted) break;
-        emitMsg(msg, id, emit);
+      if (interjectSink) {
+        // Streaming-input mode: yield the step's instruction prompt first, then
+        // deliver any human interjections as additional user messages. When one
+        // arrives while the agent is mid-turn we call interrupt() so it stops the
+        // current turn and picks the interjection up immediately, then continues
+        // its task with the new input. We close the mailbox once every expected
+        // turn (the initial one plus one per interjection) has completed, which
+        // ends the node.
+        const sink = interjectSink;
+        const inputGen = (async function* () {
+          yield userMsg(userPrompt);
+          while (true) {
+            const { value, done } = await sink.pull();
+            if (done) return;
+            emit({ type: "log", channel: "system", nodeId: id, text: "processing interjection: " + String(value).replace(/\s+/g, " ").trim().slice(0, 120) });
+            yield userMsg(value);
+          }
+        })();
+        const stream = query({ prompt: inputGen, options });
+
+        let busy = true;       // a turn is in progress as soon as the query starts
+        let turnOpen = true;   // the current turn has not yet reported completion
+        let completed = 0;     // turns that have finished
+        let closed = false;
+        const reset = () => { turnOpen = true; busy = true; };
+        const turnOver = () => {
+          if (!turnOpen) return;
+          turnOpen = false;
+          busy = false;
+          completed++;
+          // Expected turns = the initial prompt (1) plus one per interjection.
+          if (!closed && completed >= 1 + sink.pushedCount) { closed = true; sink.close(); }
+        };
+        // Interrupt the running turn the moment an interjection lands so the
+        // agent acts on it now instead of at its natural turn boundary.
+        sink.setNotify(() => { if (busy && !closed) { try { Promise.resolve(stream.interrupt?.()).catch(() => {}); } catch {} } });
+
+        try {
+          for await (const msg of stream) {
+            if (signal?.aborted) break;
+            emitMsg(msg, id, emit);
+            if (msg.type === "assistant") reset();
+            else if (msg.type === "system" && msg.subtype === "session_state_changed") {
+              if (msg.state === "running") reset();
+              else if (msg.state === "idle") turnOver();
+            } else if (msg.type === "result") turnOver();
+          }
+        } finally {
+          sink.setNotify(null);
+          sink.close();
+          try { await stream.return?.(); } catch {}
+        }
+      } else {
+        const stream = query({ prompt: userPrompt, options });
+        for await (const msg of stream) {
+          if (signal?.aborted) break;
+          emitMsg(msg, id, emit);
+        }
       }
     } catch (e) {
       const m = String(e?.message || e);
@@ -165,9 +219,13 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
   };
 }
 
+// A minimal SDK user message for streaming input mode.
+function userMsg(text) {
+  return { type: "user", message: { role: "user", content: String(text) }, parent_tool_use_id: null };
+}
+
 // Map one SDK message to cockpit events, all attributed to this node.
-function emitMsg(msg, nodeId, emit) {
-  if (msg.type === "stream_event") {
+function emitMsg(msg, nodeId, emit) {  if (msg.type === "stream_event") {
     const ev = msg.event;
     if (ev?.type === "content_block_delta") {
       const d = ev.delta || {};

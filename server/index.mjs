@@ -17,6 +17,7 @@ import { loadBaseAgents } from "./overlay-merge.mjs";
 import { runGraph } from "./engine.mjs";
 import { mockNode } from "./node-mock.mjs";
 import { makeLiveNode } from "./node-live.mjs";
+import { makeInterjectionHub } from "./interject.mjs";
 
 function slugify(s) {
   let t = String(s || "").replace(/^\/upwork-proposal/i, "").trim().split("\n")[0].toLowerCase();
@@ -220,7 +221,11 @@ async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK, fe
 
   const abort = new AbortController();
   const gate = new PermissionGate({ emit: broadcast, baseDir: repoRoot });
-  active = { gate, abort };
+  // Live runs can receive mid-run interjections (typed into the Logs panel) that
+  // are delivered to whichever node is running. Mock runs are canned, so they
+  // get no hub.
+  const interjections = useMock ? null : makeInterjectionHub(broadcast);
+  active = { gate, abort, interject: interjections ? (t) => interjections.push(t) : null };
 
   const runNode = useMock ? mockNode : makeLiveNode({ workflowDir, agentBodies: loadBaseAgents(workflowDir) });
   // Skip any node whose output already exists — for BOTH Run and Resume in live
@@ -232,7 +237,7 @@ async function startRun(overlay, prompt, resume, runDirOverride, mock = MOCK, fe
     : undefined;
 
   try {
-    await runGraph({ overlay, emit: broadcast, gate, signal: abort.signal, runNode, prompt, runDir, skip, featureLevel: manifest.featureLevel, improve: !!improve, runFrom: runFrom || null, includeLogs: !!includeLogs, logTail, logPath: prevLogPath });
+    await runGraph({ overlay, emit: broadcast, gate, signal: abort.signal, runNode, prompt, runDir, skip, featureLevel: manifest.featureLevel, improve: !!improve, runFrom: runFrom || null, includeLogs: !!includeLogs, logTail, logPath: prevLogPath, interjections });
   } catch (e) {
     broadcast({ type: "error", message: String(e?.message || e) });
     broadcast({ type: "run:finished", runId: "n/a", status: "error" });
@@ -343,6 +348,9 @@ wss.on("connection", (ws) => {
       } catch {
         ws.send(JSON.stringify({ type: "error", message: "Could not load run: " + slug }));
       }
+    } else if (msg.type === "run:interject") {
+      if (active && active.interject) active.interject(msg.text);
+      else ws.send(JSON.stringify({ type: "error", message: "No live run is active to interject into." }));
     } else if (msg.type === "run:stop") {
       if (active) {
         active.abort.abort();

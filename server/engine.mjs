@@ -5,6 +5,7 @@
 // cockpit event protocol the UI already consumes.
 
 import { existsSync } from "node:fs";
+import { makeMailbox } from "./interject.mjs";
 
 const COND_KINDS = new Set(["eval", "gate", "reflection", "supervisor"]);
 const START_KINDS = new Set(["input", "orchestrator", "start"]);
@@ -78,7 +79,7 @@ export function nextOutPath(id, runDir) {
   return `${runDir}/${id}.out`;
 }
 
-export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, runDir, maxIterations = 3, skip, featureLevel, improve = false, runFrom = null, includeLogs = false, logTail = null, logPath = null, maxLiveSteps = Number(process.env.LIVE_MAX_STEPS) || 60 }) {
+export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, runDir, maxIterations = 3, skip, featureLevel, improve = false, runFrom = null, includeLogs = false, logTail = null, logPath = null, interjections = null, maxLiveSteps = Number(process.env.LIVE_MAX_STEPS) || 60 }) {
   const shouldSkip = typeof skip === "function" ? skip : () => false;
   const runId = "run-" + Date.now();
   let liveSteps = 0; // actual node executions (not skips) — a usage runaway backstop
@@ -217,6 +218,7 @@ export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, r
       }
 
       let result = { verdict: "pass" };
+      let sink = null;
       try {
         const inputs = forwardIns(candidate).map((e) => improve ? latestOutPath(e.from, runDir) : outPathFor(e.from, runDir));
         const outPath = improve ? nextOutPath(candidate, runDir) : outPathFor(candidate, runDir);
@@ -229,10 +231,15 @@ export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, r
           logContext = { tail: logTail, path: logPath };
           emit({ type: "log", channel: "system", nodeId: candidate, text: "including prior-run log tail for resume context" });
         }
-        result = (await runNode(node, { inputs, runDir, outPath, improve, emit, gate, signal, prompt, attempt, featureLevel, injectedNote, nodeIds: ids, logContext })) || { verdict: "pass" };
+        // Open this node's interjection mailbox so a human can inject a message
+        // mid-run; the live node consumes it via streaming input.
+        if (interjections) { sink = makeMailbox(); interjections.attach(candidate, sink); }
+        result = (await runNode(node, { inputs, runDir, outPath, improve, emit, gate, signal, prompt, attempt, featureLevel, injectedNote, nodeIds: ids, logContext, interjectSink: sink })) || { verdict: "pass" };
       } catch (e) {
         emit({ type: "log", channel: "system", nodeId: candidate, text: "node error: " + (e?.message || e) });
         result = { verdict: "fail", error: true };
+      } finally {
+        if (interjections) interjections.detach(candidate);
       }
       if (signal?.aborted) break;
 

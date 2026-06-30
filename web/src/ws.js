@@ -77,6 +77,15 @@ export function stopRun() {
   wsSend({ type: "run:stop" });
 }
 
+export function interject(text) {
+  // Inject a message into the currently-running node. It is delivered to that
+  // node's Claude query as additional user input and picked up at the agent's
+  // next turn, so it continues its task with the new instruction.
+  const t = (text || "").trim();
+  if (!t) return false;
+  return wsSend({ type: "run:interject", text: t });
+}
+
 export function loadRun(slug) {
   wsSend({ type: "run:load", slug });
 }

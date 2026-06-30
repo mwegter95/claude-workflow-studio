@@ -1,15 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { Rnd } from "react-rnd";
 import { useStore } from "../state/store";
-import { decideApproval } from "../ws";
+import { decideApproval, interject } from "../ws";
 
 const CHANNELS = ["thinking", "text", "tool", "result", "system", "approval"];
 
 export default function LogsPanel() {
   const logs = useStore((s) => s.logs);
+  const runState = useStore((s) => s.runState);
   const [on, setOn] = useState(() => Object.fromEntries(CHANNELS.map((c) => [c, true])));
+  const [draft, setDraft] = useState("");
   const bodyRef = useRef(null);
   const stick = useRef(true);
+
+  const running = runState === "running";
+
+  const send = () => {
+    if (!running) return;
+    if (interject(draft)) setDraft("");
+  };
 
   // Auto-scroll to bottom unless the user scrolled up.
   useEffect(() => {
@@ -74,6 +83,20 @@ export default function LogsPanel() {
             )
           )
         )}
+      </div>
+      <div className="interject-bar">
+        <input
+          className="interject-input"
+          type="text"
+          value={draft}
+          disabled={!running}
+          placeholder={running ? "Interject: type an instruction for the running step, then Send" : "Interjections are available while a run is active"}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
+        />
+        <button className="interject-send" disabled={!running || !draft.trim()} onClick={send}>
+          Send
+        </button>
       </div>
       </div>
     </Rnd>
