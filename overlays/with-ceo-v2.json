@@ -1,0 +1,601 @@
+{
+  "name": "with-ceo-v2",
+  "nodes": [
+    {
+      "id": "orchestrator",
+      "kind": "orchestrator",
+      "agent": "orchestrator",
+      "label": "Orchestrator",
+      "tools": [
+        "Read",
+        "Bash"
+      ],
+      "model": "sonnet",
+      "position": {
+        "x": 460,
+        "y": 20
+      }
+    },
+    {
+      "id": "intake",
+      "kind": "agent",
+      "agent": "intake",
+      "label": "Intake",
+      "tools": [
+        "Read",
+        "Write"
+      ],
+      "model": "haiku",
+      "position": {
+        "x": 460,
+        "y": 160
+      }
+    },
+    {
+      "id": "planner",
+      "kind": "agent",
+      "agent": "planner",
+      "label": "Planner",
+      "tools": [
+        "Read",
+        "Write"
+      ],
+      "model": "inherit",
+      "note": "Draft or refine a concise action plan and list the specific research questions the pre-researcher should answer. After research returns, integrate it. End your .out with exactly one marker line: 'PLAN-STATUS: needs-research' (plus what is missing \u2014 the zero-token gate routes back for another research pass) or 'PLAN-STATUS: ready' when the plan is complete and well-researched.",
+      "position": {
+        "x": 460,
+        "y": 320
+      }
+    },
+    {
+      "id": "pre-researcher",
+      "kind": "agent",
+      "agent": "researcher",
+      "label": "Pre-Researcher",
+      "tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "WebSearch",
+        "mcp__workspace__web_fetch",
+        "Write"
+      ],
+      "model": "sonnet",
+      "note": "Answer the planner's specific research questions for the plan and surface anything important it is missing: industry norms, required technologies, testing approach, APIs/data, risks. Be concise; hand findings back to the planner.",
+      "position": {
+        "x": 173.64887640449436,
+        "y": 469.8904494382022
+      }
+    },
+    {
+      "id": "plan-gate",
+      "kind": "gate",
+      "label": "Plan Ready?",
+      "tools": [
+        "Read",
+        "Grep"
+      ],
+      "model": "sonnet",
+      "check": {
+        "type": "regex",
+        "pattern": "PLAN-STATUS:\\s*ready"
+      },
+      "note": "Programmatic gate (zero tokens): passes when the planner's output contains 'PLAN-STATUS: ready'; anything else (including 'PLAN-STATUS: needs-research') routes back to the pre-researcher.",
+      "position": {
+        "x": 208.59550561797755,
+        "y": 217.90624999999997
+      }
+    },
+    {
+      "id": "plan-eval",
+      "kind": "eval",
+      "label": "Plan Eval (rubric)",
+      "tools": [
+        "Read",
+        "Grep"
+      ],
+      "model": "sonnet",
+      "note": "Score the plan against the client ask with a rubric: are ALL requirements covered, are the right technologies chosen, is a testing approach defined, is scope feasible for the feature level, and is the design direction fit for the industry? VERDICT fail loops back to the planner for another plan+research round; pass hands to the CEO.",
+      "position": {
+        "x": 934.5955056179776,
+        "y": 280.5393258426966
+      }
+    },
+    {
+      "id": "plan-ceo",
+      "kind": "supervisor",
+      "agent": "ceo",
+      "label": "CEO (Plan)",
+      "tools": [
+        "Read",
+        "Grep",
+        "Bash",
+        "Write"
+      ],
+      "model": "opus",
+      "note": "Is the plan genuinely good enough to build a winning demo at the target feature richness? If not, fail to re-enter the plan / pre-research / eval loop. You may also REDIRECT to intake if requirements were missed.",
+      "position": {
+        "x": 844.8651685393259,
+        "y": 536.7808988764045
+      }
+    },
+    {
+      "id": "researcher",
+      "kind": "agent",
+      "agent": "researcher",
+      "label": "Researcher",
+      "tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "WebSearch",
+        "mcp__workspace__web_fetch",
+        "Write"
+      ],
+      "model": "sonnet",
+      "note": "Build-prep research now that the plan is locked: scaffold pointer, exact libraries/APIs, sample data, and the bespoke design cues for demo-builder.",
+      "position": {
+        "x": 460,
+        "y": 600
+      }
+    },
+    {
+      "id": "demo-builder",
+      "kind": "agent",
+      "agent": "demo-builder",
+      "label": "Demo Builder",
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Grep",
+        "Glob",
+        "Bash"
+      ],
+      "model": "inherit",
+      "position": {
+        "x": 460,
+        "y": 760
+      }
+    },
+    {
+      "id": "build-ceo",
+      "kind": "supervisor",
+      "agent": "ceo",
+      "label": "CEO (Build)",
+      "tools": [
+        "Read",
+        "Grep",
+        "Bash",
+        "Write"
+      ],
+      "model": "opus",
+      "note": "Run the demo. Does it actually work and match the feature richness target? Loop the builder for fixes/more features; REDIRECT to planner or researcher if the foundation is too thin.",
+      "position": {
+        "x": 800,
+        "y": 760
+      }
+    },
+    {
+      "id": "deploy",
+      "kind": "agent",
+      "agent": "deploy",
+      "label": "Deploy",
+      "tools": [
+        "Read",
+        "Bash"
+      ],
+      "model": "inherit",
+      "position": {
+        "x": 1053.8820224719102,
+        "y": 801.0926966292135
+      }
+    },
+    {
+      "id": "deploy-test",
+      "kind": "eval",
+      "agent": "deploy-test",
+      "label": "Deploy Test",
+      "tools": [
+        "Read",
+        "Bash"
+      ],
+      "model": "sonnet",
+      "note": "Test the LIVE deployment with Playwright: load michaelwegter.com/work-samples/<slug>, run the hero flow, log in if there is auth and run a multi-step workflow, and confirm api.michaelwegter.com returns expected data. Fail if anything errors or output is wrong.",
+      "position": {
+        "x": 821.4129213483146,
+        "y": 959.1404494382025
+      }
+    },
+    {
+      "id": "image-gate",
+      "kind": "gate",
+      "label": "Has Images?",
+      "check": {
+        "type": "script",
+        "cmd": "node scripts/gate-images.mjs",
+        "timeoutMs": 30000
+      },
+      "note": "Programmatic gate (zero tokens): runs scripts/gate-images.mjs against $RUN_DIR/image-manifest.json. Pass = the demo has images (or the manifest is missing) so the image QA section runs; fail = affirmatively zero images, skip straight to media-capture.",
+      "position": {
+        "x": 300,
+        "y": 960
+      }
+    },
+    {
+      "id": "image-analyzer",
+      "kind": "eval",
+      "agent": "image-analyzer",
+      "label": "Image Analyzer",
+      "tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "Bash"
+      ],
+      "model": "sonnet",
+      "position": {
+        "x": 150,
+        "y": 1000
+      }
+    },
+    {
+      "id": "image-fixer",
+      "kind": "agent",
+      "agent": "image-fixer",
+      "label": "Image Fixer",
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Grep",
+        "Glob",
+        "Bash"
+      ],
+      "model": "sonnet",
+      "position": {
+        "x": 150,
+        "y": 1090
+      }
+    },
+    {
+      "id": "image-eval",
+      "kind": "eval",
+      "label": "Image Eval (rubric)",
+      "tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "Bash"
+      ],
+      "model": "sonnet",
+      "note": "Tiered-trust verification of the image FIXES (the analyzer already viewed every image; do not re-view them all). From image-fix-report.md: (1) For EACH asset the fixer changed, verify the MD5 it reported matches the file on disk (`md5 <path>`), then `Read` that asset's pixels yourself and confirm it matches EVERY attribute of its claim (garment type, sleeve length, EXACT color, count, material, orientation \u2014 one attribute off = FAIL). (2) Spot-check 2 to 3 images the analyzer marked OK (pick the highest-risk claims, e.g. specific colors/counts) by Reading their pixels. (3) If the fixer recorded a residual mismatch it could not fix, judge whether it is acceptable to ship; if not, FAIL and say exactly what to fetch instead. Never judge from URL/filename/HTTP status \u2014 only pixels. Per image checked, state what you literally saw. VERDICT fail loops back to image-fixer with your fix list; VERDICT pass hands to media-capture.",
+      "position": {
+        "x": 150,
+        "y": 1180
+      }
+    },
+    {
+      "id": "media-capture",
+      "kind": "agent",
+      "agent": "media-capture",
+      "label": "Media Capture",
+      "tools": [
+        "Bash",
+        "Read",
+        "Write"
+      ],
+      "model": "haiku",
+      "position": {
+        "x": 460,
+        "y": 1040
+      }
+    },
+    {
+      "id": "proposal-cover",
+      "kind": "agent",
+      "agent": "proposal-cover",
+      "label": "Cover Letter",
+      "tools": [
+        "Read",
+        "Write",
+        "Grep"
+      ],
+      "model": "sonnet",
+      "position": {
+        "x": 240,
+        "y": 1330
+      }
+    },
+    {
+      "id": "proposal-onepager",
+      "kind": "agent",
+      "agent": "proposal-onepager",
+      "label": "One-Pager",
+      "tools": [
+        "Read",
+        "Write",
+        "Grep",
+        "Bash"
+      ],
+      "model": "sonnet",
+      "position": {
+        "x": 460,
+        "y": 1330
+      }
+    },
+    {
+      "id": "proposal-deck",
+      "kind": "agent",
+      "agent": "proposal-deck",
+      "label": "Deck (PPTX)",
+      "tools": [
+        "Read",
+        "Write",
+        "Grep",
+        "Bash",
+        "Skill"
+      ],
+      "model": "sonnet",
+      "position": {
+        "x": 680,
+        "y": 1330
+      }
+    },
+    {
+      "id": "proposal-fixer",
+      "kind": "agent",
+      "agent": "proposal-fixer",
+      "label": "Proposal Fixer",
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Grep",
+        "Bash",
+        "Skill"
+      ],
+      "model": "sonnet",
+      "position": {
+        "x": 980,
+        "y": 1430
+      }
+    },
+    {
+      "id": "final-ceo",
+      "kind": "supervisor",
+      "agent": "ceo",
+      "label": "CEO (Final)",
+      "tools": [
+        "Read",
+        "Grep",
+        "Bash",
+        "Write"
+      ],
+      "model": "opus",
+      "note": "Final sign-off on the whole package (cover letter, one-pager, deck): does it win the client, address every must requirement, embed the demo link in cover letter AND deck, share the demo's design language, and contain zero em/en dashes (grep all three for U+2014/U+2013 and the &mdash;/&ndash;/&#8212;/&#8211; entities)? On fail, list precisely which deliverable and what to change; the proposal-fixer applies surgical fixes and returns here. REDIRECT only for a real upstream gap.",
+      "position": {
+        "x": 800,
+        "y": 1200
+      }
+    },
+    {
+      "id": "prompt-optimizer",
+      "kind": "agent",
+      "agent": "prompt-optimizer",
+      "label": "Prompt Optimizer",
+      "tools": [
+        "Read",
+        "Edit",
+        "Grep",
+        "Bash"
+      ],
+      "model": "opus",
+      "note": "Read improvements.md from this run. Make sure the upwork-agentic-workflow and claude-workflow-studio repos are committed (checkpoint any pending changes first), then apply the safe suggestions as surgical edits to the agent prompts / CLAUDE.md only. Local commit only \u2014 never push. List anything risky for human review instead of editing it.",
+      "position": {
+        "x": 460,
+        "y": 1360
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-orch-intake",
+      "from": "orchestrator",
+      "to": "intake",
+      "kind": "always"
+    },
+    {
+      "id": "e-intake-planner",
+      "from": "intake",
+      "to": "planner",
+      "kind": "always"
+    },
+    {
+      "id": "e-planner-gate",
+      "from": "planner",
+      "to": "plan-gate",
+      "kind": "always"
+    },
+    {
+      "id": "e-gate-research",
+      "from": "plan-gate",
+      "to": "pre-researcher",
+      "kind": "fail"
+    },
+    {
+      "id": "e-gate-eval",
+      "from": "plan-gate",
+      "to": "plan-eval",
+      "kind": "pass"
+    },
+    {
+      "id": "e-preresearch-planner",
+      "from": "pre-researcher",
+      "to": "planner",
+      "kind": "always"
+    },
+    {
+      "id": "e-planeval-planner",
+      "from": "plan-eval",
+      "to": "planner",
+      "kind": "fail"
+    },
+    {
+      "id": "e-planeval-ceo",
+      "from": "plan-eval",
+      "to": "plan-ceo",
+      "kind": "pass"
+    },
+    {
+      "id": "e-planceo-research",
+      "from": "plan-ceo",
+      "to": "researcher",
+      "kind": "pass"
+    },
+    {
+      "id": "e-planceo-planner",
+      "from": "plan-ceo",
+      "to": "planner",
+      "kind": "fail"
+    },
+    {
+      "id": "e-research-build",
+      "from": "researcher",
+      "to": "demo-builder",
+      "kind": "always"
+    },
+    {
+      "id": "e-build-ceo",
+      "from": "demo-builder",
+      "to": "build-ceo",
+      "kind": "always"
+    },
+    {
+      "id": "e-buildceo-deploy",
+      "from": "build-ceo",
+      "to": "deploy",
+      "kind": "pass"
+    },
+    {
+      "id": "e-buildceo-build",
+      "from": "build-ceo",
+      "to": "demo-builder",
+      "kind": "fail"
+    },
+    {
+      "id": "e-deploy-test",
+      "from": "deploy",
+      "to": "deploy-test",
+      "kind": "always"
+    },
+    {
+      "id": "e-deploytest-imggate",
+      "from": "deploy-test",
+      "to": "image-gate",
+      "kind": "pass"
+    },
+    {
+      "id": "e-imggate-imgan",
+      "from": "image-gate",
+      "to": "image-analyzer",
+      "kind": "pass"
+    },
+    {
+      "id": "e-imggate-media",
+      "from": "image-gate",
+      "to": "media-capture",
+      "kind": "fail"
+    },
+    {
+      "id": "e-imgan-media",
+      "from": "image-analyzer",
+      "to": "media-capture",
+      "kind": "pass"
+    },
+    {
+      "id": "e-imgan-imgfix",
+      "from": "image-analyzer",
+      "to": "image-fixer",
+      "kind": "fail"
+    },
+    {
+      "id": "e-imgfix-imgeval",
+      "from": "image-fixer",
+      "to": "image-eval",
+      "kind": "always"
+    },
+    {
+      "id": "e-imgeval-media",
+      "from": "image-eval",
+      "to": "media-capture",
+      "kind": "pass"
+    },
+    {
+      "id": "e-imgeval-imgfix",
+      "from": "image-eval",
+      "to": "image-fixer",
+      "kind": "fail"
+    },
+    {
+      "id": "e-deploytest-build",
+      "from": "deploy-test",
+      "to": "demo-builder",
+      "kind": "fail"
+    },
+    {
+      "id": "e-finalceo-optimize",
+      "from": "final-ceo",
+      "to": "prompt-optimizer",
+      "kind": "pass"
+    },
+    {
+      "id": "e-media-cover",
+      "from": "media-capture",
+      "to": "proposal-cover",
+      "kind": "always"
+    },
+    {
+      "id": "e-media-onepager",
+      "from": "media-capture",
+      "to": "proposal-onepager",
+      "kind": "always"
+    },
+    {
+      "id": "e-media-deck",
+      "from": "media-capture",
+      "to": "proposal-deck",
+      "kind": "always"
+    },
+    {
+      "id": "e-cover-final",
+      "from": "proposal-cover",
+      "to": "final-ceo",
+      "kind": "always"
+    },
+    {
+      "id": "e-onepager-final",
+      "from": "proposal-onepager",
+      "to": "final-ceo",
+      "kind": "always"
+    },
+    {
+      "id": "e-deck-final",
+      "from": "proposal-deck",
+      "to": "final-ceo",
+      "kind": "always"
+    },
+    {
+      "id": "e-final-fixer",
+      "from": "final-ceo",
+      "to": "proposal-fixer",
+      "kind": "fail"
+    },
+    {
+      "id": "e-fixer-final",
+      "from": "proposal-fixer",
+      "to": "final-ceo",
+      "kind": "always"
+    }
+  ]
+}

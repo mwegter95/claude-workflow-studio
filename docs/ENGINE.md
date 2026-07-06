@@ -27,11 +27,33 @@ decides everything" model.
 Unlabeled edges out of an eval/gate are inferred: edges toward descendants =
 pass, edges back toward ancestors = fail/retry.
 
+## Programmatic (zero-token) check gates
+
+A `gate`/`eval` node with a `check` field routes deterministically — no LLM
+query is spent. Convention: design checks so **pass = run the guarded work**;
+on any check error the engine passes through (the safe direction).
+
+```jsonc
+// exit 0 => pass. cwd = the workflow dir; env gets RUN_DIR + INPUT_FILES.
+{ "id": "image-gate", "kind": "gate",
+  "check": { "type": "script", "cmd": "node scripts/gate-images.mjs", "timeoutMs": 30000 } }
+
+// pattern tested against the node's input files (or a ${runDir} path).
+// match => pass; set "pass": "no-match" to invert.
+{ "id": "plan-gate", "kind": "gate",
+  "check": { "type": "regex", "pattern": "PLAN-STATUS:\\s*ready" } }
+```
+
+In mock mode a check gate passes instantly (set `mockVerdict: "fail"` on the
+node to demo the skip route).
+
 ## Scheduler semantics
 
 1. **Start** = nodes with no incoming edges (or kind `input`/`orchestrator`).
-2. A node is **ready** when every node feeding it via a taken edge has completed
-   (fan-in / join waits for all inputs).
+2. A node is **ready** when every node feeding it via a taken edge has completed.
+   A join only waits for sources that are **live on a taken path** (completed,
+   active, or forward-reachable from an active node); sources on branches a gate
+   routed around are ignored, so conditional branch-merges do not deadlock.
 3. Ready nodes run (independent branches can run in parallel).
 4. After a node finishes:
    - `eval`/`gate`/`reflection`: produce a `verdict`; take matching `pass`/`fail`

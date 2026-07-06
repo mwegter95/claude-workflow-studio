@@ -4,7 +4,7 @@
 // eval/gate/reflection nodes, and bounded loop-backs (retries). Emits the same
 // cockpit event protocol the UI already consumes.
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { makeMailbox } from "./interject.mjs";
 
 const COND_KINDS = new Set(["eval", "gate", "reflection", "supervisor"]);
@@ -112,7 +112,28 @@ export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, r
       for (const e of out(x)) if (!isBack(e)) stack.push(e.to);
     }
   }
-  const joinReady = (id) => forwardIns(id).every((e) => completed.has(e.from));
+  // A join waits only for sources still live on a taken path: a source counts
+  // if it has completed, or if it is active / reachable forward from an active
+  // node (it may yet run). Sources on branches a gate routed AROUND are ignored,
+  // so conditional branch-merges (e.g. skip-the-image-section straight to
+  // media-capture) do not deadlock the join.
+  const liveSet = () => {
+    const seen = new Set(active);
+    const stack = [...active];
+    while (stack.length) {
+      const x = stack.pop();
+      for (const e of out(x)) {
+        if (isBack(e) || seen.has(e.to)) continue;
+        seen.add(e.to);
+        stack.push(e.to);
+      }
+    }
+    return seen;
+  };
+  const joinReady = (id) => {
+    const live = liveSet();
+    return forwardIns(id).every((e) => completed.has(e.from) || !live.has(e.from));
+  };
 
   const iter = new Map();
   const completed = new Set();
@@ -202,10 +223,20 @@ export async function runGraph({ overlay, emit, gate, signal, runNode, prompt, r
       // Resume: skip a node whose output already exists — unless it is in the
       // forced "run from here" set (then always re-run it).
       if (attempt === 1 && !forced.has(candidate) && shouldSkip(node, outPathFor(candidate, runDir))) {
-        emit({ type: "log", channel: "system", nodeId: candidate, text: "skipped (output already exists)" });
+        // Re-derive a conditional node's verdict from its saved output so a
+        // resume routes the same way the original run did (a previously FAILED
+        // check should not silently route "pass").
+        let savedVerdict = "pass";
+        if (COND_KINDS.has(node.kind)) {
+          try {
+            const m = readFileSync(outPathFor(candidate, runDir), "utf8").match(/VERDICT:\s*(pass|fail)/i);
+            if (m) savedVerdict = m[1].toLowerCase();
+          } catch {}
+        }
+        emit({ type: "log", channel: "system", nodeId: candidate, text: `skipped (output already exists${savedVerdict === "fail" ? "; saved verdict: fail" : ""})` });
         completed.add(candidate);
         emit({ type: "node:exit", nodeId: candidate, status: "ok" });
-        if (!resumeAfter()) followForward("pass");
+        if (!resumeAfter()) followForward(savedVerdict);
         continue;
       }
 

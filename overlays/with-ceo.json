@@ -10,7 +10,7 @@
         "Read",
         "Bash"
       ],
-      "model": "opus",
+      "model": "sonnet",
       "position": {
         "x": 460,
         "y": 20
@@ -41,7 +41,7 @@
         "Write"
       ],
       "model": "inherit",
-      "note": "Draft or refine a concise action plan and list the specific research questions the pre-researcher should answer. After research returns, integrate it; if the plan still has unknowns, say what is missing (the gate routes back for another research pass); when the plan is complete and well-researched, say it is ready.",
+      "note": "Draft or refine a concise action plan and list the specific research questions the pre-researcher should answer. After research returns, integrate it. End your .out with exactly one marker line: 'PLAN-STATUS: needs-research' (plus what is missing — the zero-token gate routes back for another research pass) or 'PLAN-STATUS: ready' when the plan is complete and well-researched.",
       "position": {
         "x": 460,
         "y": 320
@@ -76,7 +76,11 @@
         "Grep"
       ],
       "model": "sonnet",
-      "note": "Read the planner's latest plan. If it still needs research or has clear gaps (the planner flagged unknowns, or required tech/testing/requirements are unaddressed), VERDICT fail to route back to the pre-researcher for another pass. If the plan is complete and well-researched, VERDICT pass.",
+      "check": {
+        "type": "regex",
+        "pattern": "PLAN-STATUS:\\s*ready"
+      },
+      "note": "Programmatic gate (zero tokens): passes when the planner's output contains 'PLAN-STATUS: ready'; anything else (including 'PLAN-STATUS: needs-research') routes back to the pre-researcher.",
       "position": {
         "x": 208.59550561797755,
         "y": 217.90624999999997
@@ -204,8 +208,20 @@
       }
     },
     {
+      "id": "image-gate",
+      "kind": "gate",
+      "label": "Has Images?",
+      "check": {
+        "type": "script",
+        "cmd": "node scripts/gate-images.mjs",
+        "timeoutMs": 30000
+      },
+      "note": "Programmatic gate (zero tokens): runs scripts/gate-images.mjs against $RUN_DIR/image-manifest.json. Pass = the demo has images (or the manifest is missing) so the image QA section runs; fail = affirmatively zero images, skip straight to media-capture.",
+      "position": { "x": 300, "y": 960 }
+    },
+    {
       "id": "image-analyzer",
-      "kind": "agent",
+      "kind": "eval",
       "agent": "image-analyzer",
       "label": "Image Analyzer",
       "tools": ["Read", "Grep", "Glob", "Bash"],
@@ -227,7 +243,7 @@
       "label": "Image Eval (rubric)",
       "tools": ["Read", "Grep", "Glob", "Bash"],
       "model": "sonnet",
-      "note": "VISUALLY verify the images YOURSELF from the pixels, and do NOT trust the analyzer (image-analyzer.out) or fixer (image-fixer.out) reports. Read BOTH of those files and treat them as claims to challenge: re-check images they marked OK or fixed, and look for mismatches they missed. Inspect the IMAGES, not every page: build/reuse a manifest pairing each UNIQUE image (deduplicated by URL/path) with its claim (alt/label/product name, or the record from the products/listing API for data-driven demos), then `Read` each unique asset's bytes directly (local file by path, or curl the URL to /tmp then Read) and describe what you literally see. This is cheaper than screenshotting every route and pays for each image once. Use a screenshot from upwork-runs/<slug>/image-shots.mjs only as a fallback for context-ambiguous cases (CSS background-image with no nearby text, unreadable claim, or to confirm an image renders where its label says); pages with no images need no screenshot. HTTP 200, a well-formed URL, no picsum fallback, or a product-category-to-photo-type mapping is NOT verification and does not pass an image; if a prior step concluded OK from those alone, distrust it and look. Verify each image ATTRIBUTE BY ATTRIBUTE against its EXACT claim: garment type, sleeve length, EXACT color, count, material, orientation. Specificity is paramount. A 'long sleeve black tee' must be long-sleeved (not short) and black (not grey/white); ANY single attribute mismatch is a FAIL. Also fail any broken/missing, mis-cropped/distorted, or placeholder image. In your output, prove you looked: per image give what you actually saw, not a restated label or a URL/status. VERDICT fail loops back to image-analyzer to re-analyze and re-fix; VERDICT pass hands to media-capture.",
+      "note": "Tiered-trust verification of the image FIXES (the analyzer already viewed every image; do not re-view them all). From image-fix-report.md: (1) For EACH asset the fixer changed, verify the MD5 it reported matches the file on disk (`md5 <path>`), then `Read` that asset's pixels yourself and confirm it matches EVERY attribute of its claim (garment type, sleeve length, EXACT color, count, material, orientation — one attribute off = FAIL). (2) Spot-check 2 to 3 images the analyzer marked OK (pick the highest-risk claims, e.g. specific colors/counts) by Reading their pixels. (3) If the fixer recorded a residual mismatch it could not fix, judge whether it is acceptable to ship; if not, FAIL and say exactly what to fetch instead. Never judge from URL/filename/HTTP status — only pixels. Per image checked, state what you literally saw. VERDICT fail loops back to image-fixer with your fix list; VERDICT pass hands to media-capture.",
       "position": { "x": 150, "y": 1180 }
     },
     {
@@ -392,16 +408,34 @@
       "kind": "always"
     },
     {
-      "id": "e-deploytest-imgan",
+      "id": "e-deploytest-imggate",
       "from": "deploy-test",
+      "to": "image-gate",
+      "kind": "pass"
+    },
+    {
+      "id": "e-imggate-imgan",
+      "from": "image-gate",
       "to": "image-analyzer",
+      "kind": "pass"
+    },
+    {
+      "id": "e-imggate-media",
+      "from": "image-gate",
+      "to": "media-capture",
+      "kind": "fail"
+    },
+    {
+      "id": "e-imgan-media",
+      "from": "image-analyzer",
+      "to": "media-capture",
       "kind": "pass"
     },
     {
       "id": "e-imgan-imgfix",
       "from": "image-analyzer",
       "to": "image-fixer",
-      "kind": "always"
+      "kind": "fail"
     },
     {
       "id": "e-imgfix-imgeval",
@@ -416,9 +450,9 @@
       "kind": "pass"
     },
     {
-      "id": "e-imgeval-imgan",
+      "id": "e-imgeval-imgfix",
       "from": "image-eval",
-      "to": "image-analyzer",
+      "to": "image-fixer",
       "kind": "fail"
     },
     {

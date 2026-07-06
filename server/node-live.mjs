@@ -7,6 +7,7 @@
 // VERDICT line that drives conditional routing.
 
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { outPathFor } from "./engine.mjs";
 
 const COND = new Set(["eval", "gate", "reflection", "supervisor"]);
@@ -22,6 +23,42 @@ const HEAVY_AGENTS = new Set(["researcher", "demo-builder", "deploy-test", "imag
 const HEAVY_MAX_TURNS = Number(process.env.LIVE_MAX_TURNS_HEAVY) || 100;
 const turnsFor = (node) =>
   Number(node.maxTurns) || ((HEAVY_AGENTS.has(node.agent) || HEAVY_AGENTS.has(node.id)) ? HEAVY_MAX_TURNS : MAX_TURNS);
+
+// Programmatic (zero-token) check for gate/eval nodes that declare a `check` in
+// the overlay. Runs a deterministic predicate instead of an LLM query. Two types:
+//   { type: "script", cmd, timeoutMs? }  — shell cmd, cwd = workflow dir, env has
+//     RUN_DIR + INPUT_FILES; exit 0 => pass, nonzero => fail.
+//   { type: "regex", pattern, flags?, path?, pass? } — tests the pattern against
+//     the node's input files (or a ${runDir}-substituted `path`); match => pass
+//     (set pass: "no-match" to invert).
+// Convention: design checks so PASS = run the guarded work. On any check error we
+// pass through (do the work) — the safe direction.
+function runCheck(check, { inputs, runDir, workflowDir }) {
+  const sub = (s) => String(s || "").replaceAll("${runDir}", runDir);
+  try {
+    if (check.type === "script") {
+      const r = spawnSync(sub(check.cmd), {
+        shell: true, cwd: workflowDir, timeout: Number(check.timeoutMs) || 30000,
+        env: { ...process.env, RUN_DIR: runDir, INPUT_FILES: inputs.join(":") },
+        encoding: "utf8",
+      });
+      const verdict = r.status === 0 ? "pass" : "fail";
+      const detail = [`$ ${check.cmd} (exit ${r.status})`, (r.stdout || "").trim(), (r.stderr || "").trim()].filter(Boolean).join("\n");
+      return { verdict, summary: `exit ${r.status}`, detail };
+    }
+    if (check.type === "regex") {
+      const files = check.path ? [sub(check.path)] : inputs;
+      const text = files.map((p) => { try { return readFileSync(p, "utf8"); } catch { return ""; } }).join("\n");
+      const matched = new RegExp(check.pattern, check.flags || "im").test(text);
+      const verdict = (check.pass === "no-match" ? !matched : matched) ? "pass" : "fail";
+      return { verdict, summary: `/${check.pattern}/ ${matched ? "matched" : "no match"}`, detail: `regex check: /${check.pattern}/ against ${files.join(", ")} => ${matched ? "matched" : "no match"}` };
+    }
+    return { verdict: "pass", summary: `unknown check type "${check.type}" — passing through`, detail: `unknown check type "${check.type}" — passing through` };
+  } catch (e) {
+    const m = String(e?.message || e);
+    return { verdict: "pass", summary: "check errored — passing through: " + m, detail: "check errored — passing through (safe default): " + m };
+  }
+}
 
 function abortFrom(signal) {
   const ac = new AbortController();
@@ -63,6 +100,15 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
       return { verdict: "pass" };
     }
 
+    // Programmatic gate: a conditional node with a `check` decides the route
+    // deterministically — no LLM query, zero tokens.
+    if (node.check && COND.has(node.kind)) {
+      const res = runCheck(node.check, { inputs, runDir, workflowDir });
+      try { writeFileSync(outPath, `${res.detail}\n\nVERDICT: ${res.verdict}\n`); } catch {}
+      emit({ type: "log", channel: "system", nodeId: id, text: `check gate (${node.check.type}): ${res.verdict} — ${res.summary} (no query spent)` });
+      return { verdict: res.verdict, outPath };
+    }
+
     if (!query) {
       try {
         ({ query } = await import("@anthropic-ai/claude-agent-sdk"));
@@ -82,6 +128,10 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
 
     const note = (node.note || "").trim();
     const fl = typeof featureLevel === "number" ? featureLevel : 7;
+    // Only the steps that scale ambition (or judge it) need the feature-richness
+    // spiel; deploy/capture/writer steps don't — one less paragraph each.
+    const FEATURE_AGENTS = new Set(["orchestrator", "planner", "demo-builder"]);
+    const wantsFeatureLevel = isCond || FEATURE_AGENTS.has(node.agent);
     const userPrompt = [
       `You are the "${node.label || id}" step in a modular workflow graph${node.agent ? ` (agent role: ${node.agent})` : ""}.`,
       inputs.length
@@ -93,14 +143,18 @@ export function makeLiveNode({ workflowDir, agentBodies }) {
       logContext && logContext.tail
         ? `RESUMING WITH PRIOR-RUN CONTEXT — you are being re-run from this step, and the previous run already made some progress. Below is the TAIL of that run's log (most recent activity at the bottom) so you can orient where work left off and what was already done:\n\n${logContext.tail}\n\nUse this ONLY to orient where to pick up; it is the last slice of the log, not the whole story. Do not assume anything beyond it — gather the rest of your context as you go from your input files and the repo. The full prior log is at ${logContext.path} if you genuinely need to look further back, but read only the little you need (it is long, so reading it all would waste context).`
         : "",
-      `Target feature richness: ${fl} out of 10. Scale the app's scope, number of real working features, and polish to match. 10 = a genuinely full-featured, production-quality app with several working features; 5 = a solid focused app; 1 = a minimal prototype. Build to this level.`,
+      wantsFeatureLevel
+        ? `Target feature richness: ${fl} out of 10. Scale the app's scope, number of real working features, and polish to match. 10 = a genuinely full-featured, production-quality app with several working features; 5 = a solid focused app; 1 = a minimal prototype. Build to this level.`
+        : "",
       injectedNote ? `Updated direction from the CEO (incorporate this — it is why you are running again): ${injectedNote}` : "",
       note && !isCond ? `Extra instructions for THIS step (set in the studio) — follow them: ${note}` : "",
       `Write your step's output to: ${outPath}`,
       `Do ONLY this step. Do not perform other steps of the pipeline, and do not spawn subagents or use the Task/Agent tool — a separate workflow engine runs the next step after you. When your output file is written, stop.`,
       `Be token-efficient: ultra-concise, high-density, no preamble, filler, or narration of what you are about to do. To change a file, edit only the changed lines (use Edit; never rewrite a whole file for a small change). Read each upstream input's "## handoff" block first and open the full file only if you need more. Do not echo file contents back in your messages.`,
-      `End your output file with a short "## handoff" block (4 to 6 bullets: produced / decisions / next needs / risks) so the next step can act on it without re-reading everything.`,
-      `Self-improvement: ONLY if you noticed something concrete that would make this step better next time, append at most 3 one-line suggestions to "${runDir}/improvements.md" under a "### ${id}" heading, each tagged [adherence] (prompt unclear/mis-followed/low quality), [tokens] (where this step wasted tokens and how the prompt could prevent it), or [reuse] (setup like installing Playwright that should be cached or made a prerequisite instead of redone). One sentence each; if nothing is worth noting, write nothing — keep this cheap.`,
+      isCond
+        ? ""
+        : `End your output file with a short "## handoff" block (4 to 6 bullets: produced / decisions / next needs / risks) so the next step can act on it without re-reading everything.`,
+      `Self-improvement: only if you hit something concrete worth fixing next run, append up to 3 one-line suggestions to "${runDir}/improvements.md" under "### ${id}", tagged [adherence], [tokens], or [reuse]. Otherwise write nothing there.`,
       isCond
         ? [
             `You are a CHECK node${isSupervisor ? " acting as the CEO / supervising partner" : ""}. Actually verify the upstream output(s) — run whatever tools you need (build, tests, scripts); do not assume.`,

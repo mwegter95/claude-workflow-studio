@@ -92,6 +92,14 @@ export async function mockNode(node, { emit, gate, signal, attempt, featureLevel
   }
 
   let verdict = "pass";
+  // Programmatic check gates cost nothing live; mock them as an instant pass so
+  // the demo flow moves forward (set node.mockVerdict = "fail" to demo the skip).
+  if (node.check && COND.has(node.kind)) {
+    verdict = node.mockVerdict === "fail" ? "fail" : "pass";
+    emit({ type: "log", channel: "system", nodeId: id, text: `check gate (${node.check.type}): ${verdict} (mock, no query)` });
+    if (outPath) { try { writeFileSync(outPath, `mock check gate\n\nVERDICT: ${verdict}\n`); } catch {} }
+    return { verdict };
+  }
   if (COND.has(node.kind)) {
     // CEO/supervisor can detour to an earlier step (mockRedirect drives this in mock).
     if (node.kind === "supervisor" && node.mockRedirect && attempt === 1) {
